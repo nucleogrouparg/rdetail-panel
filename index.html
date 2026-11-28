@@ -812,7 +812,8 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
   function turCard(x) {
     var c = DB.clients.filter(function (y) { return y.id === x.cid; })[0], e = ESTADOS[x.estado] || ESTADOS.conf, p = turPay(x), open = x.estado !== "hecho" && x.estado !== "canc";
     var needSena = open && needsSena(x.service) && p.sena === 0, charge = x.estado === "hecho" && x.date >= today() && (p.rest === null ? p.n === 0 : p.rest > 0);
-    return '<div class="fu"><div class="row"><h4>' + dLong(x.date) + " · " + esc(x.time) + ' hs</h4><span class="chip ' + e[1] + '" style="margin-left:auto">' + e[0] + "</span></div><p><b style=\"color:var(--off)\">" + esc(c ? c.name : "Cliente") + "</b> · " + esc(x.service) + " · " + (x.veh === "camioneta" ? "Camioneta" : "Auto") + (x.nota ? " · " + esc(x.nota) : "") + "</p>" + payBlock(x) +
+    return '<div class="fu"><div class="row"><h4>' + dLong(x.date) + " · " + esc(x.time) + ' hs</h4><span class="chip ' + e[1] + '" style="margin-left:auto">' + e[0] + "</span></div><p><b style=\"color:var(--off)\">" + esc(c ? c.name : "Cliente") + "</b> · " + esc(x.service) + " · " + (x.veh === "camioneta" ? "Camioneta" : "Auto") + "</p>" +
+      (x.nota ? '<p class="muted" style="margin-top:2px;font-size:.85rem">Notas: ' + esc(x.nota) + "</p>" : "") + payBlock(x) +
       (x.sinConfirmar ? '<div class="row" style="margin-top:8px"><span class="chip y">⚠ Precio sin confirmar: ' + money(turTotal(x)) + '</span><button class="btn sm" data-act="t-confirm-precio" data-id="' + x.id + '">Confirmar</button></div>' : "") +
       (x.clienteSinConfirmar ? '<div class="row" style="margin-top:8px"><span class="chip y">⚠ Cliente sin confirmar: ' + esc(c ? c.name : "Cliente") + '</span><button class="btn sm" data-act="t-confirm-cliente" data-id="' + x.id + '">Confirmar</button><button class="btn sm" data-act="t-edit" data-id="' + x.id + '">Es otro cliente</button></div>' : "") +
       '<div class="acts">' +

@@ -39,6 +39,7 @@ function eventoBody(t, cli, rows, ops) {
   const sena = ings.filter((i) => i.tipo === "sena").reduce((s, i) => s + ars(i), 0);
   const tot = (t.total !== undefined && t.total !== null && t.total !== "") ? Math.round(Number(t.total)) : null;
   let desc = "Cliente: " + nombre + "\nServicio: " + (t.service || "") + "\nVehículo: " + (t.veh === "camioneta" ? "Camioneta" : "Auto") + (cli && cli.phone ? "\nTeléfono: " + cli.phone : "");
+  if (t.nota) desc += "\n\nNotas: " + t.nota;
   if (tot !== null) {
     desc += "\n\nTotal: " + money(tot);
     if (sena > 0) desc += "\nSeña pagada: " + money(sena);
