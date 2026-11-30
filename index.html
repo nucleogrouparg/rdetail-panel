@@ -146,8 +146,11 @@ main{padding-block:22px}
 .crmrow.bot{border-color:#a67c0e}
 .crmmain{background:var(--card);border:1px solid var(--g1);border-radius:16px;padding:18px;display:flex;flex-direction:column;min-height:0}
 .crmhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:1.05rem;font-weight:800;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--g1)}
-.crmacts{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+.crmacts{display:flex;flex-direction:column;gap:8px}
 .crmmain .empty{margin:auto}
+.crmrail{display:flex;flex-direction:column;gap:18px;background:var(--card);border:1px solid var(--g1);border-radius:16px;padding:18px;min-height:0;overflow-y:auto}
+.crmrail h4{font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--g3);margin-bottom:8px}
+.crmrail .empty{color:var(--g3);font-size:.88rem}
 .crmgrupo{font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--g3);margin:10px 2px 6px}
 .crmgrupo:first-child{margin-top:0}
 .crmtags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
@@ -169,10 +172,14 @@ main{padding-block:22px}
 .sendbar{display:flex;gap:8px;margin-top:10px}
 .sendbar input{flex:1;min-width:0;padding:12px 14px;border:1px solid var(--g1);border-radius:12px;background:var(--ink);color:var(--off);font-size:.92rem}
 @media(min-width:860px){
-  .crmgrid{grid-template-columns:340px 1fr;align-items:start}
+  .crmgrid{grid-template-columns:300px 1fr;align-items:start}
   .crmside{height:calc(100vh - 260px);min-height:420px;overflow-y:auto}
   .crmmain{height:calc(100vh - 260px);min-height:420px}
   .crmmain .thread{flex:1;max-height:none}
+}
+@media(min-width:1180px){
+  .crmgrid{grid-template-columns:300px 1fr 300px}
+  .crmrail{height:calc(100vh - 260px);min-height:420px}
 }
 input[type=password],input[type=search],input[type=text],input[type=number],input[type=date],input[type=tel],input[type=month],select,textarea{width:100%;min-height:46px;padding:10px 12px;border-radius:10px;border:1px solid var(--g2);background:var(--ink);color:var(--off)}
 textarea{min-height:70px;resize:vertical}
@@ -966,7 +973,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     var lista = '<div class="crmside">' + listaHtml + "</div>";
 
     var conv = todos.filter(function (c) { return c.id === UI.crmConv; })[0];
-    var principal;
+    var principal, rail = "";
     if (!conv) {
       principal = '<div class="crmmain"><div class="empty">Elegí una conversación de la lista.</div></div>';
     } else {
@@ -993,16 +1000,20 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
         '<button type="button" class="btn sm g" data-act="crm-tpl" data-id="horarios">Horarios</button>' +
         '<button type="button" class="btn sm g" data-act="crm-tpl" data-id="turno">Coordinar turno</button>' +
         '<button type="button" class="btn sm g" data-act="crm-tpl" data-id="ubicacion">Ubicación</button></div>';
-      var nota = '<div class="crmnota"><textarea id="crm-nota-text" placeholder="Nota interna (no se la manda al cliente)">' + esc(conv.nota) + '</textarea><button type="button" class="btn sm" data-act="crm-nota" data-id="' + conv.id + '">Guardar nota</button></div>';
-      principal = '<div class="crmmain"><div class="crmhead"><span>' + (conv.ch === "wa" ? "💬 " : "📷 ") + esc(titulo) + "</span>" + botones + "</div>" + banner + tagsHtml +
+      var nota = '<div class="crmnota"><h4>Nota interna</h4><textarea id="crm-nota-text" placeholder="No se la manda al cliente">' + esc(conv.nota) + '</textarea><button type="button" class="btn sm" data-act="crm-nota" data-id="' + conv.id + '">Guardar nota</button></div>';
+      principal = '<div class="crmmain"><div class="crmhead"><span>' + (conv.ch === "wa" ? "💬 " : "📷 ") + esc(titulo) + '</span></div>' +
         '<div class="thread">' + (msgs.length ? msgs.map(function (x) {
           var audio = x.audioFile ? '<audio controls preload="none" src="/audios/' + encodeURIComponent(x.audioFile) + '"></audio>'
             : x.audioId ? '<audio controls preload="none" src="/.netlify/functions/wa-audio?id=' + encodeURIComponent(x.audioId) + '&tok=' + encodeURIComponent(TOKEN) + '"></audio>' : "";
           return '<div class="bub ' + (x.dir === "out" ? "out" : "in") + '"><p>' + esc(x.text) + '</p>' + audio + '<small>' + esc(x.time) + "</small></div>";
         }).join("") : '<div class="empty">Todavía no hay mensajes con esta persona.</div>') + "</div>" +
-        plantillas + '<div class="sendbar"><input id="crm-text" type="text" placeholder="Escribir un mensaje..." maxlength="1000"><button type="button" class="btn p" data-act="crm-send" data-id="' + conv.id + '">Enviar</button></div>' + nota + "</div>";
+        plantillas + '<div class="sendbar"><input id="crm-text" type="text" placeholder="Escribir un mensaje..." maxlength="1000"><button type="button" class="btn p" data-act="crm-send" data-id="' + conv.id + '">Enviar</button></div></div>';
+      rail = '<div class="crmrail"><div><h4>Ficha</h4>' + (banner || '<p class="muted">Sin datos de contacto.</p>') + "</div>" +
+        '<div><h4>Etiquetas</h4>' + tagsHtml + "</div>" +
+        '<div><h4>Acciones</h4>' + botones + "</div>" +
+        nota + "</div>";
     }
-    return '<div class="sec"><h2>Mensajes directos</h2><div class="crmgrid">' + lista + principal + "</div></div>";
+    return '<div class="sec"><h2>Mensajes directos</h2><div class="crmgrid">' + lista + principal + rail + "</div></div>";
   }
   function vCrmComments() {
     var l = DB.ig_comments.slice().sort(function (a, b) { return (b.date + b.time) < (a.date + a.time) ? -1 : 1; });
