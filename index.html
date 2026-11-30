@@ -129,6 +129,8 @@ main{padding-block:22px}
 .precrow .pv s{color:var(--g3);margin-right:4px}
 .precrow .pv em{font-style:normal;color:var(--ok);font-size:.72rem;margin-left:4px}
 @media(max-width:620px){.precrow{grid-template-columns:1fr;row-gap:6px}.precrow .pv{text-align:left}}
+.crmgrid{display:grid;grid-template-columns:1fr;gap:16px}
+.crmside{display:flex;flex-direction:column;min-height:0}
 .crmlist{display:flex;flex-direction:column;gap:8px}
 .crmrow{display:flex;align-items:center;gap:10px;text-align:left;padding:12px 14px;border:1px solid var(--g1);border-radius:12px;background:var(--ink);cursor:pointer;width:100%;color:var(--off)}
 .crmrow:hover{border-color:var(--g2)}
@@ -138,6 +140,9 @@ main{padding-block:22px}
 .crmrow em{font-style:normal;font-size:.68rem;color:var(--g3);flex-shrink:0}
 .crmrow.sel{border-color:var(--red);background:rgba(220,26,33,.12)}
 .crmrow.unread b::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-left:6px;vertical-align:middle}
+.crmmain{background:var(--card);border:1px solid var(--g1);border-radius:16px;padding:18px;display:flex;flex-direction:column;min-height:0}
+.crmhead{font-size:1.05rem;font-weight:800;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--g1)}
+.crmmain .empty{margin:auto}
 .thread{display:flex;flex-direction:column;gap:8px;max-height:440px;overflow-y:auto}
 .bub{max-width:78%;padding:9px 13px;border-radius:14px;font-size:.88rem}
 .bub p{margin:0;white-space:pre-wrap;word-break:break-word}
@@ -146,6 +151,12 @@ main{padding-block:22px}
 .bub.out{align-self:flex-end;background:var(--red);color:#fff}
 .sendbar{display:flex;gap:8px;margin-top:10px}
 .sendbar input{flex:1;min-width:0;padding:12px 14px;border:1px solid var(--g1);border-radius:12px;background:var(--ink);color:var(--off);font-size:.92rem}
+@media(min-width:860px){
+  .crmgrid{grid-template-columns:340px 1fr;align-items:start}
+  .crmside{height:calc(100vh - 260px);min-height:420px;overflow-y:auto}
+  .crmmain{height:calc(100vh - 260px);min-height:420px}
+  .crmmain .thread{flex:1;max-height:none}
+}
 input[type=password],input[type=search],input[type=text],input[type=number],input[type=date],input[type=tel],input[type=month],select,textarea{width:100%;min-height:46px;padding:10px 12px;border-radius:10px;border:1px solid var(--g2);background:var(--ink);color:var(--off)}
 textarea{min-height:70px;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--red);outline-offset:1px}
@@ -361,12 +372,12 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
 
   // ---------- datos y sincronización ----------
   var API = "/.netlify/functions/";
-  var COLS = ["clients", "turnos", "ingresos", "gastos", "follow", "ig_conversations", "ig_messages", "ig_comments", "wa_conversations", "wa_messages", "precios"];
+  var COLS = ["clients", "turnos", "ingresos", "gastos", "follow", "ig_conversations", "ig_messages", "ig_comments", "wa_conversations", "wa_messages", "wa_pendientes", "precios"];
   var mem = {};
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return mem[k] || null; } }
   function lsSet(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch (e) {} }
   function lsDel(k) { delete mem[k]; try { localStorage.removeItem(k); } catch (e) {} }
-  function blank() { return { v: 1, demo: false, clients: [], turnos: [], ingresos: [], gastos: [], follow: [], ig_conversations: [], ig_messages: [], ig_comments: [], wa_conversations: [], wa_messages: [], precios: [] }; }
+  function blank() { return { v: 1, demo: false, clients: [], turnos: [], ingresos: [], gastos: [], follow: [], ig_conversations: [], ig_messages: [], ig_comments: [], wa_conversations: [], wa_messages: [], wa_pendientes: [], precios: [] }; }
   var DEMO = /demo/.test(location.hash);
   var DB = blank(), SNAP = {}, QUEUE = [], TOKEN = lsGet("rdp_token") || "", STATUS = "ok", flushing = false, retry = null;
   try { var c0 = JSON.parse(lsGet("rdp_cache") || "null"); if (c0 && c0.ingresos) { DB = c0; DB.demo = false; } } catch (e) {}
@@ -891,19 +902,22 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
   function vCrmDm() {
     var convs = crmConvs();
     if (!UI.crmConv || !convs.some(function (c) { return c.id === UI.crmConv; })) UI.crmConv = convs.length ? convs[0].id : "";
-    var h = '<div class="sec"><h2>Mensajes directos</h2>';
     if (!convs.length) {
-      return h + '<div class="card empty">Todavía no llegó ningún mensaje de Instagram o WhatsApp. En cuanto alguien te escriba, va a aparecer acá.</div></div>';
+      return '<div class="sec"><h2>Mensajes directos</h2><div class="card empty">Todavía no llegó ningún mensaje de Instagram o WhatsApp. En cuanto alguien te escriba, va a aparecer acá.</div></div>';
     }
-    h += '<div class="card crmlist">' + convs.map(function (c) {
+    var lista = '<div class="crmside"><div class="card crmlist">' + convs.map(function (c) {
       return '<button type="button" class="crmrow' + (c.id === UI.crmConv ? " sel" : "") + (c.unread ? " unread" : "") + '" data-act="crm-open" data-id="' + c.id + '"><span class="tx"><b>' + (c.ch === "wa" ? "💬 " : "📷 ") + esc(c.title) + '</b><span>' + esc(c.lastText || "") + '</span></span><em>' + esc(c.lastTime || "") + "</em></button>";
     }).join("") + "</div></div>";
+
     var conv = convs.filter(function (c) { return c.id === UI.crmConv; })[0];
-    if (conv) {
+    var principal;
+    if (!conv) {
+      principal = '<div class="crmmain"><div class="empty">Elegí una conversación de la lista.</div></div>';
+    } else {
       var msgs = (conv.ch === "wa" ? DB.wa_messages : DB.ig_messages).filter(function (x) { return x.convId === conv.raw.id; }).sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; });
-      h += '<div class="sec"><h2>' + (conv.ch === "wa" ? "💬 " : "📷 ") + esc(conv.title) + '</h2><div class="card thread">' + (msgs.length ? msgs.map(function (x) { return '<div class="bub ' + (x.dir === "out" ? "out" : "in") + '"><p>' + esc(x.text) + '</p><small>' + esc(x.time) + "</small></div>"; }).join("") : '<div class="empty">Todavía no hay mensajes con esta persona.</div>') + '</div><div class="sendbar"><input id="crm-text" type="text" placeholder="Escribir un mensaje..." maxlength="1000"><button type="button" class="btn p" data-act="crm-send" data-id="' + conv.id + '">Enviar</button></div></div>';
+      principal = '<div class="crmmain"><div class="crmhead">' + (conv.ch === "wa" ? "💬 " : "📷 ") + esc(conv.title) + '</div><div class="thread">' + (msgs.length ? msgs.map(function (x) { return '<div class="bub ' + (x.dir === "out" ? "out" : "in") + '"><p>' + esc(x.text) + '</p><small>' + esc(x.time) + "</small></div>"; }).join("") : '<div class="empty">Todavía no hay mensajes con esta persona.</div>') + '</div><div class="sendbar"><input id="crm-text" type="text" placeholder="Escribir un mensaje..." maxlength="1000"><button type="button" class="btn p" data-act="crm-send" data-id="' + conv.id + '">Enviar</button></div></div>';
     }
-    return h;
+    return '<div class="sec"><h2>Mensajes directos</h2><div class="crmgrid">' + lista + principal + '</div></div>';
   }
   function vCrmComments() {
     var l = DB.ig_comments.slice().sort(function (a, b) { return (b.date + b.time) < (a.date + a.time) ? -1 : 1; });
