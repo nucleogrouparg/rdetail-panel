@@ -528,7 +528,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
       else $("lg-msg").textContent = x.r.status === 401 ? "Contraseña incorrecta." : x.r.status === 503 ? "Falta terminar la configuración del panel." : "No se pudo entrar. Probá de nuevo.";
     }).catch(function () { b.disabled = false; $("lg-msg").textContent = "Sin conexión. Probá de nuevo."; });
   }
-  var UI = { tab: "num", month: curM(), sub: "seg", q: "", day: "", crmConv: "", crmView: "dm", crmQ: "", crmArchivadas: false, crmTurno: "" };
+  var UI = { tab: "num", month: curM(), sub: "seg", q: "", day: "", crmConv: "", crmView: "dm", crmQ: "", crmArchivadas: false, crmTurno: "", crmTag: "" };
 
   function toast(t) { var el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove("on"); }, 2200); }
 
@@ -621,7 +621,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     "Plan mensual": [[28, "recordatorio"]]
   };
   var DEF_RULE = [[3, "post"]];
-  var FTXT = { post: "¿Cómo quedó? Pedir reseña", recordatorio: "Recordatorio de nuevo lavado", mantenimiento: "Ofrecer mantenimiento", reactivar: "Reactivar cliente", potencial: "Hacer seguimiento: cliente potencial", otro: "Seguimiento" };
+  var FTXT = { post: "¿Cómo quedó? Pedir reseña", recordatorio: "Recordatorio de nuevo lavado", mantenimiento: "Ofrecer mantenimiento", reactivar: "Reactivar cliente", potencial: "Hacer seguimiento: cliente potencial", crm: "Volver a escribirle", otro: "Seguimiento" };
   function fmsg(f, c, ing) {
     var n = (c && c.name ? c.name.split(" ")[0] : "") || "";
     var v = ing && ing.veh === "camioneta" ? "camioneta" : "auto";
@@ -925,11 +925,14 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     if (!cli) return false;
     return DB.turnos.some(function (t) { return t.cid === cli.id && t.estado !== "canc"; });
   }
+  // "lastDir" no existia en charlas viejas: mientras no llegue un mensaje
+  // nuevo que lo cargue, se adivina con "unread" (lo mismo que se usaba antes).
+  function dirDe(c) { return c.lastDir || (c.unread ? "in" : "out"); }
   function crmConvs() {
     return DB.ig_conversations.map(function (c) {
-      return { id: "ig:" + c.id, ch: "ig", raw: c, title: "@" + c.username, phone: "", lastText: c.lastText, lastDate: c.lastDate, lastTime: c.lastTime, unread: c.unread, tags: c.tags || [], nota: c.nota || "", archivada: !!c.archivada, potencial: !!c.potencial, botPendiente: false, hasTurno: false };
+      return { id: "ig:" + c.id, ch: "ig", raw: c, title: "@" + c.username, phone: "", lastText: c.lastText, lastDate: c.lastDate, lastTime: c.lastTime, unread: c.unread, lastDir: dirDe(c), tags: c.tags || [], nota: c.nota || "", archivada: !!c.archivada, potencial: !!c.potencial, botPendiente: false, hasTurno: false };
     }).concat(DB.wa_conversations.map(function (c) {
-      return { id: "wa:" + c.id, ch: "wa", raw: c, title: c.nombre || c.phone, phone: c.phone || "", lastText: c.lastText, lastDate: c.lastDate, lastTime: c.lastTime, unread: c.unread, tags: c.tags || [], nota: c.nota || "", archivada: !!c.archivada, potencial: !!c.potencial, botPendiente: !!c.botPendiente, hasTurno: tieneTurno(c.phone) };
+      return { id: "wa:" + c.id, ch: "wa", raw: c, title: c.nombre || c.phone, phone: c.phone || "", lastText: c.lastText, lastDate: c.lastDate, lastTime: c.lastTime, unread: c.unread, lastDir: dirDe(c), tags: c.tags || [], nota: c.nota || "", archivada: !!c.archivada, potencial: !!c.potencial, botPendiente: !!c.botPendiente, hasTurno: tieneTurno(c.phone) };
     })).sort(function (a, b) { return (b.lastDate + b.lastTime) < (a.lastDate + a.lastTime) ? -1 : 1; });
   }
   // id compuesto "ig:xxx" / "wa:xxx" -> {ch, realId, lista}
@@ -948,19 +951,26 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
       if (q && (c.title + " " + c.phone + " " + c.tags.join(" ")).toLowerCase().indexOf(q) < 0) return false;
       if (UI.crmTurno === "con" && !c.hasTurno) return false;
       if (UI.crmTurno === "sin" && c.hasTurno) return false;
+      if (UI.crmTag && c.tags.indexOf(UI.crmTag) < 0) return false;
       return true;
     };
     var activas = todos.filter(function (c) { return !c.archivada && matchea(c); });
     var archivadas = todos.filter(function (c) { return c.archivada && matchea(c); });
     var visibles = UI.crmArchivadas ? archivadas : activas;
+    var todasLasEtiquetas = [];
+    todos.forEach(function (c) { c.tags.forEach(function (tg) { if (todasLasEtiquetas.indexOf(tg) < 0) todasLasEtiquetas.push(tg); }); });
     // Cada conversación cae en un solo grupo, por prioridad: primero la que
     // tiene al bot en curso (está por mandar o terminando el primer contacto),
-    // despues la que quedó sin contestar (el cliente escribió y nadie -ni el
-    // bot- le respondió todavía), despues potenciales, y el resto en Mensajes.
+    // despues la que quedó SIN CONTESTAR -el último mensaje lo escribió el
+    // cliente, todavía nadie (ni el bot) le respondió-, despues potenciales,
+    // y el resto son charlas donde el último mensaje lo mandamos nosotros y
+    // se está ESPERANDO RESPUESTA del cliente. Esto se fija por quién mandó
+    // el último mensaje (lastDir), no por si ya abriste la charla: abrirla
+    // nada más no cuenta como "contestado".
     var pendientesBot = visibles.filter(function (c) { return c.botPendiente; });
-    var sinContestar = visibles.filter(function (c) { return !c.botPendiente && c.unread; });
-    var potenciales = visibles.filter(function (c) { return !c.botPendiente && !c.unread && c.potencial; });
-    var normales = visibles.filter(function (c) { return !c.botPendiente && !c.unread && !c.potencial; });
+    var sinContestar = visibles.filter(function (c) { return !c.botPendiente && c.lastDir === "in"; });
+    var potenciales = visibles.filter(function (c) { return !c.botPendiente && c.lastDir !== "in" && c.potencial; });
+    var esperando = visibles.filter(function (c) { return !c.botPendiente && c.lastDir !== "in" && !c.potencial; });
 
     if (!UI.crmConv || !todos.some(function (c) { return c.id === UI.crmConv; })) UI.crmConv = visibles.length ? visibles[0].id : "";
 
@@ -975,13 +985,20 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     listaHtml += '<div class="row" style="gap:6px;margin-bottom:10px;flex-wrap:wrap">' + [["", "Todos"], ["con", "Con turno"], ["sin", "Sin turno"]].map(function (x) {
       return '<button type="button" class="btn sm' + (UI.crmTurno === x[0] ? " p" : " g") + '" data-act="crm-turno-filtro" data-id="' + x[0] + '">' + x[1] + "</button>";
     }).join("") + "</div>";
+    if (todasLasEtiquetas.length) {
+      listaHtml += '<div class="row" style="gap:6px;margin-bottom:10px;flex-wrap:wrap">' +
+        '<button type="button" class="btn sm' + (!UI.crmTag ? " p" : " g") + '" data-act="crm-tag-filtro" data-id="">Todas las etiquetas</button>' +
+        todasLasEtiquetas.map(function (tg) {
+          return '<button type="button" class="btn sm' + (UI.crmTag === tg ? " p" : " g") + '" data-act="crm-tag-filtro" data-id="' + esc(tg) + '">' + esc(tg) + "</button>";
+        }).join("") + "</div>";
+    }
     if (!visibles.length) {
       listaHtml += '<div class="card empty">' + (UI.crmArchivadas ? "No hay conversaciones archivadas." : "Todavía no llegó ningún mensaje de Instagram o WhatsApp. En cuanto alguien te escriba, va a aparecer acá.") + "</div>";
     } else {
       if (pendientesBot.length) listaHtml += '<div class="crmgrupo">🤖 Pendiente del bot</div><div class="card crmlist">' + pendientesBot.map(fila).join("") + "</div>";
       if (sinContestar.length) listaHtml += '<div class="crmgrupo">🔴 Sin contestar</div><div class="card crmlist">' + sinContestar.map(fila).join("") + "</div>";
       if (potenciales.length) listaHtml += '<div class="crmgrupo">⭐ Clientes potenciales</div><div class="card crmlist">' + potenciales.map(fila).join("") + "</div>";
-      if (normales.length) listaHtml += '<div class="crmgrupo">Mensajes</div><div class="card crmlist">' + normales.map(fila).join("") + "</div>";
+      if (esperando.length) listaHtml += '<div class="crmgrupo">🕓 Esperando respuesta</div><div class="card crmlist">' + esperando.map(fila).join("") + "</div>";
     }
     listaHtml += '<button type="button" class="btn sm g" data-act="crm-toggle-arch" style="margin-top:10px">' + (UI.crmArchivadas ? "← Ver activas" : "Ver archivadas (" + archivadas.length + ")") + "</button>";
     var lista = '<div class="crmside">' + listaHtml + "</div>";
@@ -1008,6 +1025,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
         '<datalist id="crm-tags-sug">' + svcOpts().map(function (s) { return '<option value="' + esc(s) + '">'; }).join("") + '<option value="Urgente"><option value="Presupuesto pedido"></datalist>';
       var botones = '<div class="crmacts"><button type="button" class="btn sm" data-act="crm-turno" data-id="' + conv.id + '">+ Turno</button>' +
         '<button type="button" class="btn sm' + (conv.potencial ? " p" : "") + '" data-act="crm-potencial" data-id="' + conv.id + '">' + (conv.potencial ? "★ Potencial" : "☆ Marcar potencial") + '</button>' +
+        '<button type="button" class="btn sm g" data-act="crm-recordatorio" data-id="' + conv.id + '">🔔 Recordatorio</button>' +
         '<button type="button" class="btn g sm" data-act="crm-archive" data-id="' + conv.id + '">' + (conv.archivada ? "Desarchivar" : "Archivar") + "</button></div>";
       var plantillas = '<div class="crmtpl">' +
         '<button type="button" class="btn sm g" data-act="crm-tpl" data-id="precios">Precios</button>' +
@@ -1191,6 +1209,26 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
       DB.follow = DB.follow.filter(function (f) { return !(f.type === "potencial" && f.crmConv === convId); });
     }
     save(); render(); toast(c.potencial ? "Marcado como cliente potencial" : "Ya no es potencial");
+  }
+  // Recordatorio con fecha a mano desde el CRM ("hablale el día X"): mismo
+  // mecanismo que "potencial" (un seguimiento que apunta de vuelta a esta
+  // charla), pero con la fecha que yo elijo en vez de siempre a 3 días. Al
+  // vencer aparece como "due" en Seguimientos -esa es la alarma.
+  function abrirRecordatorio(convId) {
+    openM('<h3>Recordatorio<button class="icon" data-act="close">✕</button></h3>' +
+      fld("Hablarle el", '<input type="date" id="u-rec-due" value="' + addDays(today(), 1) + '">') +
+      '<div class="mfoot"><button class="btn" data-act="close">Cancelar</button><button class="btn p" data-act="save-recordatorio" data-id="' + convId + '">Guardar</button></div>');
+  }
+  function guardarRecordatorio(convId) {
+    var due = gv("u-rec-due"); if (!due) return;
+    var c = crmConvPorId(convId); if (!c) return;
+    var u = crmUbicar(convId);
+    var ph = u.ch === "wa" ? (c.phone || "") : "";
+    var pc = ph ? findByPhone(ph) : null;
+    var nombre = pc ? pc.name : (c.nombre || (u.ch === "wa" ? ph : ("@" + c.username)) || "Cliente");
+    var cli = ensureClient(nombre, ph);
+    DB.follow.push({ id: uid(), cid: cli.id, iid: "", type: "crm", due: due, done: false, crmConv: convId });
+    save(); closeM(); render(); toast("Recordatorio guardado para el " + dLong(due));
   }
   function formTurDesdeCrm(convId) {
     var c = crmConvPorId(convId); if (!c) return;
@@ -1444,7 +1482,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
         msgs.push({ id: r.mid || uid(), convId: realId, dir: "out", text: text, date: date, time: time });
         var list = ch === "wa" ? DB.wa_conversations : DB.ig_conversations;
         var c = list.filter(function (x) { return x.id === realId; })[0];
-        if (c) { c.lastText = text; c.lastDate = date; c.lastTime = time; }
+        if (c) { c.lastText = text; c.lastDate = date; c.lastTime = time; c.lastDir = "out"; }
         save(); render();
       }).catch(function (e) {
         if (btn) btn.disabled = false;
@@ -1453,6 +1491,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     },
     "crm-toggle-arch": function () { UI.crmArchivadas = !UI.crmArchivadas; UI.crmConv = ""; render(); },
     "crm-turno-filtro": function (v) { UI.crmTurno = v; render(); },
+    "crm-tag-filtro": function (v) { UI.crmTag = v; render(); },
     "crm-ver-ficha": function (id) { openCli(id); },
     "crm-tag-add": function (id) {
       var inp = $("crm-tag-input"), v = inp ? inp.value.trim() : ""; if (!v) return;
@@ -1477,6 +1516,8 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
       save(); render(); toast(c.archivada ? "Conversación archivada" : "Conversación restaurada");
     },
     "crm-potencial": function (id) { togglePotencial(id); },
+    "crm-recordatorio": function (id) { abrirRecordatorio(id); },
+    "save-recordatorio": function (id) { guardarRecordatorio(id); },
     "crm-turno": function (id) { formTurDesdeCrm(id); },
     "crm-tpl": function (id) {
       var textos = {

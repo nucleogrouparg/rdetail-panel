@@ -76,7 +76,7 @@ exports.handler = async (event) => {
             if (j && j.username) username = j.username;
           } catch (e) {}
         }
-        conv = Object.assign({ id: psid, username }, conv, { lastText: text, lastDate: date, lastTime: time, unread: true });
+        conv = Object.assign({ id: psid, username }, conv, { lastText: text, lastDate: date, lastTime: time, lastDir: "in", unread: true });
         byConv[psid] = conv;
         ops.push({ c: "ig_conversations", id: psid, d: conv });
       }
