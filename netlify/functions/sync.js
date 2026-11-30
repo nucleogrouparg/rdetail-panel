@@ -91,10 +91,14 @@ async function sincronizarCalendario(s, ops, rows) {
     if (esNuevo && eid) continue; // vino de "Traer turnos de la web": ya tiene su evento
     const cli = recordFrom(rows, "clients", t.cid);
     try {
-      if (eid) {
+      if (eid && t.estado === "canc") {
+        // Un turno cancelado no tiene que seguir mostrandose como si nada en
+        // el calendario: se borra el evento en vez de solo parchear la nota.
+        await google(s, "https://www.googleapis.com/calendar/v3/calendars/" + encodeURIComponent(s.calendarId) + "/events/" + encodeURIComponent(eid), { method: "DELETE" });
+      } else if (eid) {
         await google(s, "https://www.googleapis.com/calendar/v3/calendars/" + encodeURIComponent(s.calendarId) + "/events/" + encodeURIComponent(eid), { method: "PATCH", body: JSON.stringify(eventoBody(t, cli, rows, ops)) });
         if (!t.eid) t.eid = eid;
-      } else if (esNuevo) {
+      } else if (esNuevo && t.estado !== "canc") {
         const ev = await google(s, "https://www.googleapis.com/calendar/v3/calendars/" + encodeURIComponent(s.calendarId) + "/events", { method: "POST", body: JSON.stringify(eventoBody(t, cli, rows, ops)) });
         if (ev && ev.id) t.eid = ev.id;
       }
