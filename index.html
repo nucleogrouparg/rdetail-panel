@@ -974,7 +974,8 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
       var plantillas = '<div class="crmtpl">' +
         '<button type="button" class="btn sm g" data-act="crm-tpl" data-id="precios">Precios</button>' +
         '<button type="button" class="btn sm g" data-act="crm-tpl" data-id="horarios">Horarios</button>' +
-        '<button type="button" class="btn sm g" data-act="crm-tpl" data-id="turno">Coordinar turno</button></div>';
+        '<button type="button" class="btn sm g" data-act="crm-tpl" data-id="turno">Coordinar turno</button>' +
+        '<button type="button" class="btn sm g" data-act="crm-tpl" data-id="ubicacion">Ubicación</button></div>';
       var nota = '<div class="crmnota"><textarea id="crm-nota-text" placeholder="Nota interna (no se la manda al cliente)">' + esc(conv.nota) + '</textarea><button type="button" class="btn sm" data-act="crm-nota" data-id="' + conv.id + '">Guardar nota</button></div>';
       principal = '<div class="crmmain"><div class="crmhead"><span>' + (conv.ch === "wa" ? "💬 " : "📷 ") + esc(titulo) + "</span>" + botones + "</div>" + banner + tagsHtml +
         '<div class="thread">' + (msgs.length ? msgs.map(function (x) { return '<div class="bub ' + (x.dir === "out" ? "out" : "in") + '"><p>' + esc(x.text) + '</p><small>' + esc(x.time) + "</small></div>"; }).join("") : '<div class="empty">Todavía no hay mensajes con esta persona.</div>') + "</div>" +
@@ -1430,6 +1431,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
         precios: "Mirá nuestra lista de precios y promos acá: https://rdetailarg.netlify.app/",
         horarios: "Atendemos de lunes a sábado de 9 a 20 hs. Los domingos no abrimos.",
         turno: "¿Qué día y horario te queda bien para coordinar el turno?",
+        ubicacion: "Estamos ubicados en Bermúdez 1385, C1407 Cdad. Autónoma de Buenos Aires. Acá tenés la ubicación en el mapa: https://maps.app.goo.gl/AHTSjDNg2kWBXBjN8",
       };
       var inp = $("crm-text"); if (inp) { inp.value = textos[id] || ""; inp.focus(); }
     },
