@@ -141,8 +141,18 @@ main{padding-block:22px}
 .crmrow.sel{border-color:var(--red);background:rgba(220,26,33,.12)}
 .crmrow.unread b::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-left:6px;vertical-align:middle}
 .crmmain{background:var(--card);border:1px solid var(--g1);border-radius:16px;padding:18px;display:flex;flex-direction:column;min-height:0}
-.crmhead{font-size:1.05rem;font-weight:800;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--g1)}
+.crmhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:1.05rem;font-weight:800;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--g1)}
+.crmacts{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
 .crmmain .empty{margin:auto}
+.crmgrupo{font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--g3);margin:10px 2px 6px}
+.crmgrupo:first-child{margin-top:0}
+.crmtags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
+.crmtags input{width:140px;min-height:30px;padding:4px 8px;font-size:.78rem}
+.chipx{background:none;border:none;color:inherit;margin-left:5px;cursor:pointer;font-size:.9em;padding:0;vertical-align:middle}
+.linklike{background:none;border:none;color:var(--red-hi);cursor:pointer;font:inherit;padding:0;text-decoration:underline}
+.crmtpl{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+.crmnota{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.crmnota textarea{min-height:60px;font-size:.85rem}
 .thread{display:flex;flex-direction:column;gap:8px;max-height:440px;overflow-y:auto}
 .bub{max-width:78%;padding:9px 13px;border-radius:14px;font-size:.88rem}
 .bub p{margin:0;white-space:pre-wrap;word-break:break-word}
@@ -504,7 +514,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
       else $("lg-msg").textContent = x.r.status === 401 ? "Contraseña incorrecta." : x.r.status === 503 ? "Falta terminar la configuración del panel." : "No se pudo entrar. Probá de nuevo.";
     }).catch(function () { b.disabled = false; $("lg-msg").textContent = "Sin conexión. Probá de nuevo."; });
   }
-  var UI = { tab: "num", month: curM(), sub: "seg", q: "", day: "", crmConv: "", crmView: "dm" };
+  var UI = { tab: "num", month: curM(), sub: "seg", q: "", day: "", crmConv: "", crmView: "dm", crmQ: "", crmArchivadas: false };
 
   function toast(t) { var el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove("on"); }, 2200); }
 
@@ -597,7 +607,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     "Plan mensual": [[28, "recordatorio"]]
   };
   var DEF_RULE = [[3, "post"]];
-  var FTXT = { post: "¿Cómo quedó? Pedir reseña", recordatorio: "Recordatorio de nuevo lavado", mantenimiento: "Ofrecer mantenimiento", reactivar: "Reactivar cliente", otro: "Seguimiento" };
+  var FTXT = { post: "¿Cómo quedó? Pedir reseña", recordatorio: "Recordatorio de nuevo lavado", mantenimiento: "Ofrecer mantenimiento", reactivar: "Reactivar cliente", potencial: "Hacer seguimiento: cliente potencial", otro: "Seguimiento" };
   function fmsg(f, c, ing) {
     var n = (c && c.name ? c.name.split(" ")[0] : "") || "";
     var v = ing && ing.veh === "camioneta" ? "camioneta" : "auto";
@@ -606,6 +616,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     if (f.type === "recordatorio") return "Hola " + n + "! Ya pasó un tiempo desde tu último lavado en RDETAIL. ¿Te reservamos un turno esta semana para dejarlo impecable otra vez?";
     if (f.type === "mantenimiento") return "Hola " + n + "! Pasaron unos meses desde tu " + (s ? s.toLowerCase() : "tratamiento") + ". Te recomendamos un mantenimiento para que siga como el primer día. ¿Coordinamos un turno?";
     if (f.type === "reactivar") return "Hola " + n + "! Hace tiempo que no te vemos por RDETAIL. Tenemos promos con 20% OFF para tu " + v + ". ¿Querés que te pasemos los detalles?";
+    if (f.type === "potencial") return "Hola " + n + "! ¿Pudiste pensarlo? Cualquier consulta que tengas sobre nuestros servicios, decime y te ayudo.";
     return "Hola " + n + "! Te escribimos de RDETAIL.";
   }
   function makeFollow(ing) {
@@ -798,7 +809,8 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
       var c = DB.clients.filter(function (x) { return x.id === f.cid; })[0], ing = DB.ingresos.filter(function (x) { return x.id === f.iid; })[0];
       var late = f.due < t, today_ = f.due === t, d = daysBetween(t, f.due);
       h += '<div class="fu ' + (f.due <= t ? "due" : "") + '"><div class="row"><h4>' + esc(c ? c.name : "Cliente") + '</h4><span class="chip ' + (late ? "r" : today_ ? "y" : "") + '" style="margin-left:auto">' + (late ? "Hace " + (-d) + " d" : today_ ? "Hoy" : "En " + d + " d") + "</span></div><p>" + FTXT[f.type] + (ing ? " · " + esc(ing.service) : "") + " · " + dLong(f.due) + '</p><div class="acts">' +
-        '<a class="btn wa sm" target="_blank" rel="noopener" href="' + waLink(c && c.phone, fmsg(f, c, ing)) + '" data-act="wa" data-id="' + f.id + '">WhatsApp</a><button class="btn sm" data-act="fu-done" data-id="' + f.id + '">Hecho</button><button class="btn g sm" data-act="fu-snooze" data-id="' + f.id + '">Posponer 7 días</button><button class="icon" data-act="fu-del" data-id="' + f.id + '" aria-label="Borrar">✕</button></div></div>';
+        (f.crmConv ? '<button class="btn sm" data-act="ir-a-charla" data-id="' + f.crmConv + '">Ver charla</button>' : '<a class="btn wa sm" target="_blank" rel="noopener" href="' + waLink(c && c.phone, fmsg(f, c, ing)) + '" data-act="wa" data-id="' + f.id + '">WhatsApp</a>') +
+        '<button class="btn sm" data-act="fu-done" data-id="' + f.id + '">Hecho</button><button class="btn g sm" data-act="fu-snooze" data-id="' + f.id + '">Posponer 7 días</button><button class="icon" data-act="fu-del" data-id="' + f.id + '" aria-label="Borrar">✕</button></div></div>';
     });
     return h + "</div>";
   }
@@ -895,29 +907,80 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     return h + (UI.crmView === "com" ? vCrmComments() : vCrmDm());
   }
   function crmConvs() {
-    return DB.ig_conversations.map(function (c) { return { id: "ig:" + c.id, ch: "ig", raw: c, title: "@" + c.username, lastText: c.lastText, lastDate: c.lastDate, lastTime: c.lastTime, unread: c.unread }; })
-      .concat(DB.wa_conversations.map(function (c) { return { id: "wa:" + c.id, ch: "wa", raw: c, title: c.nombre || c.phone, lastText: c.lastText, lastDate: c.lastDate, lastTime: c.lastTime, unread: c.unread }; }))
-      .sort(function (a, b) { return (b.lastDate + b.lastTime) < (a.lastDate + a.lastTime) ? -1 : 1; });
+    return DB.ig_conversations.map(function (c) {
+      return { id: "ig:" + c.id, ch: "ig", raw: c, title: "@" + c.username, phone: "", lastText: c.lastText, lastDate: c.lastDate, lastTime: c.lastTime, unread: c.unread, tags: c.tags || [], nota: c.nota || "", archivada: !!c.archivada, potencial: !!c.potencial };
+    }).concat(DB.wa_conversations.map(function (c) {
+      return { id: "wa:" + c.id, ch: "wa", raw: c, title: c.nombre || c.phone, phone: c.phone || "", lastText: c.lastText, lastDate: c.lastDate, lastTime: c.lastTime, unread: c.unread, tags: c.tags || [], nota: c.nota || "", archivada: !!c.archivada, potencial: !!c.potencial };
+    })).sort(function (a, b) { return (b.lastDate + b.lastTime) < (a.lastDate + a.lastTime) ? -1 : 1; });
+  }
+  // id compuesto "ig:xxx" / "wa:xxx" -> {ch, realId, lista}
+  function crmUbicar(id) {
+    var ch = id.split(":")[0], realId = id.slice(ch.length + 1);
+    return { ch: ch, realId: realId, lista: ch === "wa" ? DB.wa_conversations : DB.ig_conversations };
+  }
+  function crmConvPorId(id) {
+    var u = crmUbicar(id);
+    return u.lista.filter(function (x) { return x.id === u.realId; })[0] || null;
   }
   function vCrmDm() {
-    var convs = crmConvs();
-    if (!UI.crmConv || !convs.some(function (c) { return c.id === UI.crmConv; })) UI.crmConv = convs.length ? convs[0].id : "";
-    if (!convs.length) {
-      return '<div class="sec"><h2>Mensajes directos</h2><div class="card empty">Todavía no llegó ningún mensaje de Instagram o WhatsApp. En cuanto alguien te escriba, va a aparecer acá.</div></div>';
-    }
-    var lista = '<div class="crmside"><div class="card crmlist">' + convs.map(function (c) {
-      return '<button type="button" class="crmrow' + (c.id === UI.crmConv ? " sel" : "") + (c.unread ? " unread" : "") + '" data-act="crm-open" data-id="' + c.id + '"><span class="tx"><b>' + (c.ch === "wa" ? "💬 " : "📷 ") + esc(c.title) + '</b><span>' + esc(c.lastText || "") + '</span></span><em>' + esc(c.lastTime || "") + "</em></button>";
-    }).join("") + "</div></div>";
+    var todos = crmConvs();
+    var q = (UI.crmQ || "").trim().toLowerCase();
+    var matchea = function (c) { return !q || (c.title + " " + c.phone + " " + c.tags.join(" ")).toLowerCase().indexOf(q) >= 0; };
+    var activas = todos.filter(function (c) { return !c.archivada && matchea(c); });
+    var archivadas = todos.filter(function (c) { return c.archivada && matchea(c); });
+    var visibles = UI.crmArchivadas ? archivadas : activas;
+    var potenciales = visibles.filter(function (c) { return c.potencial; });
+    var normales = visibles.filter(function (c) { return !c.potencial; });
 
-    var conv = convs.filter(function (c) { return c.id === UI.crmConv; })[0];
+    if (!UI.crmConv || !todos.some(function (c) { return c.id === UI.crmConv; })) UI.crmConv = visibles.length ? visibles[0].id : "";
+
+    function fila(c) {
+      return '<button type="button" class="crmrow' + (c.id === UI.crmConv ? " sel" : "") + (c.unread ? " unread" : "") + '" data-act="crm-open" data-id="' + c.id + '"><span class="tx"><b>' + (c.ch === "wa" ? "💬 " : "📷 ") + esc(c.title) + '</b><span>' + esc(c.lastText || "") + (c.tags.length ? " · " + c.tags.map(esc).join(", ") : "") + '</span></span><em>' + esc(c.lastTime || "") + "</em></button>";
+    }
+
+    var listaHtml = '<input type="search" id="crm-q" placeholder="Buscar por nombre, teléfono o etiqueta" value="' + esc(UI.crmQ || "") + '" style="margin-bottom:10px">';
+    if (!visibles.length) {
+      listaHtml += '<div class="card empty">' + (UI.crmArchivadas ? "No hay conversaciones archivadas." : "Todavía no llegó ningún mensaje de Instagram o WhatsApp. En cuanto alguien te escriba, va a aparecer acá.") + "</div>";
+    } else {
+      if (potenciales.length) listaHtml += '<div class="crmgrupo">⭐ Clientes potenciales</div><div class="card crmlist">' + potenciales.map(fila).join("") + "</div>";
+      if (normales.length) listaHtml += (potenciales.length ? '<div class="crmgrupo">Mensajes</div>' : "") + '<div class="card crmlist">' + normales.map(fila).join("") + "</div>";
+    }
+    listaHtml += '<button type="button" class="btn sm g" data-act="crm-toggle-arch" style="margin-top:10px">' + (UI.crmArchivadas ? "← Ver activas" : "Ver archivadas (" + archivadas.length + ")") + "</button>";
+    var lista = '<div class="crmside">' + listaHtml + "</div>";
+
+    var conv = todos.filter(function (c) { return c.id === UI.crmConv; })[0];
     var principal;
     if (!conv) {
       principal = '<div class="crmmain"><div class="empty">Elegí una conversación de la lista.</div></div>';
     } else {
       var msgs = (conv.ch === "wa" ? DB.wa_messages : DB.ig_messages).filter(function (x) { return x.convId === conv.raw.id; }).sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; });
-      principal = '<div class="crmmain"><div class="crmhead">' + (conv.ch === "wa" ? "💬 " : "📷 ") + esc(conv.title) + '</div><div class="thread">' + (msgs.length ? msgs.map(function (x) { return '<div class="bub ' + (x.dir === "out" ? "out" : "in") + '"><p>' + esc(x.text) + '</p><small>' + esc(x.time) + "</small></div>"; }).join("") : '<div class="empty">Todavía no hay mensajes con esta persona.</div>') + '</div><div class="sendbar"><input id="crm-text" type="text" placeholder="Escribir un mensaje..." maxlength="1000"><button type="button" class="btn p" data-act="crm-send" data-id="' + conv.id + '">Enviar</button></div></div>';
+      var cli = conv.ch === "wa" && conv.phone ? findByPhone(conv.phone) : null;
+      var titulo = cli ? cli.name : conv.title;
+      var banner = "";
+      if (conv.ch === "wa") banner += '<p class="muted" style="margin:0 0 4px">' + esc(conv.phone || "sin número") + "</p>";
+      if (cli) {
+        var s = clientStats(cli);
+        banner += '<p class="muted" style="margin:0 0 10px">' + s.n + (s.n === 1 ? " visita" : " visitas") + " · " + money(s.tot) + (s.last ? " · última " + dShort(s.last) : "") + ' · <button type="button" class="linklike" data-act="crm-ver-ficha" data-id="' + cli.id + '">Ver ficha</button></p>';
+      } else if (conv.ch === "wa") {
+        banner += '<p class="muted" style="margin:0 0 10px">Todavía no es un cliente cargado</p>';
+      }
+      var tagsHtml = '<div class="crmtags">' + conv.tags.map(function (tg) {
+        return '<span class="chip">' + esc(tg) + '<button type="button" class="chipx" data-act="crm-tag-del" data-id="' + conv.id + "|" + encodeURIComponent(tg) + '" aria-label="Quitar">✕</button></span>';
+      }).join("") + '<input id="crm-tag-input" placeholder="+ etiqueta" list="crm-tags-sug"><button type="button" class="icon" data-act="crm-tag-add" data-id="' + conv.id + '" aria-label="Agregar etiqueta">+</button></div>' +
+        '<datalist id="crm-tags-sug">' + svcOpts().map(function (s) { return '<option value="' + esc(s) + '">'; }).join("") + '<option value="Urgente"><option value="Presupuesto pedido"></datalist>';
+      var botones = '<div class="crmacts"><button type="button" class="btn sm" data-act="crm-turno" data-id="' + conv.id + '">+ Turno</button>' +
+        '<button type="button" class="btn sm' + (conv.potencial ? " p" : "") + '" data-act="crm-potencial" data-id="' + conv.id + '">' + (conv.potencial ? "★ Potencial" : "☆ Marcar potencial") + '</button>' +
+        '<button type="button" class="btn g sm" data-act="crm-archive" data-id="' + conv.id + '">' + (conv.archivada ? "Desarchivar" : "Archivar") + "</button></div>";
+      var plantillas = '<div class="crmtpl">' +
+        '<button type="button" class="btn sm g" data-act="crm-tpl" data-id="precios">Precios</button>' +
+        '<button type="button" class="btn sm g" data-act="crm-tpl" data-id="horarios">Horarios</button>' +
+        '<button type="button" class="btn sm g" data-act="crm-tpl" data-id="turno">Coordinar turno</button></div>';
+      var nota = '<div class="crmnota"><textarea id="crm-nota-text" placeholder="Nota interna (no se la manda al cliente)">' + esc(conv.nota) + '</textarea><button type="button" class="btn sm" data-act="crm-nota" data-id="' + conv.id + '">Guardar nota</button></div>';
+      principal = '<div class="crmmain"><div class="crmhead"><span>' + (conv.ch === "wa" ? "💬 " : "📷 ") + esc(titulo) + "</span>" + botones + "</div>" + banner + tagsHtml +
+        '<div class="thread">' + (msgs.length ? msgs.map(function (x) { return '<div class="bub ' + (x.dir === "out" ? "out" : "in") + '"><p>' + esc(x.text) + '</p><small>' + esc(x.time) + "</small></div>"; }).join("") : '<div class="empty">Todavía no hay mensajes con esta persona.</div>') + "</div>" +
+        plantillas + '<div class="sendbar"><input id="crm-text" type="text" placeholder="Escribir un mensaje..." maxlength="1000"><button type="button" class="btn p" data-act="crm-send" data-id="' + conv.id + '">Enviar</button></div>' + nota + "</div>";
     }
-    return '<div class="sec"><h2>Mensajes directos</h2><div class="crmgrid">' + lista + principal + '</div></div>';
+    return '<div class="sec"><h2>Mensajes directos</h2><div class="crmgrid">' + lista + principal + "</div></div>";
   }
   function vCrmComments() {
     var l = DB.ig_comments.slice().sort(function (a, b) { return (b.date + b.time) < (a.date + a.time) ? -1 : 1; });
@@ -951,6 +1014,10 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
   function svcOpts() { return DB.precios.slice().sort(function (a, b) { return a.order - b.order; }).map(function (p) { return p.name; }).concat(["Plan mensual", "Otro"]); }
 
   var editIng = "";
+  // Si no es "", el proximo turno que se guarde vino del boton "+ Turno" de
+  // una conversacion del CRM: en vez de ir a la pestaña Turnos, vuelve a esa
+  // charla con el mensaje de confirmacion ya tipeado (ver formTurDesdeCrm).
+  var CRM_TURNO_DESDE = "";
   function formIng(i, pre) {
     i = i || pre || { date: today(), veh: "auto", service: "", pago: "Efectivo", amount: "" };
     var c = i.cid ? DB.clients.filter(function (x) { return x.id === i.cid; })[0] : null, usd = i.cur === "USD", req = "";
@@ -1041,10 +1108,11 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
   function formTur(x) {
     x = x || { date: today(), time: "09:00", veh: "auto", service: "Lavado premium", estado: "pend" };
     var c = x.cid ? DB.clients.filter(function (y) { return y.id === x.cid; })[0] : null, hs = []; for (var h = 9; h <= 17; h++) hs.push(pad(h) + ":00");
+    var nombrePre = c ? c.name : (x.name || ""), phonePre = c ? c.phone : (x.phone || "");
     openM('<h3>' + (x.id ? "Editar turno" : "Nuevo turno") + '<button class="icon" data-act="close">✕</button></h3>' + cliList() +
       '<div class="f2">' + fld("Fecha", '<input type="date" id="t-date" value="' + x.date + '">') + fld("Hora", sel("t-time", hs, x.time)) + "</div>" +
-      fld("Cliente", '<input type="text" id="t-name" list="cl" value="' + esc(c ? c.name : "") + '" placeholder="Nombre y apellido" autocomplete="off">') +
-      '<div class="f2">' + fld("WhatsApp", '<input type="tel" id="t-phone" value="' + esc(c ? c.phone : "") + '">') + fld("Vehículo", sel("t-veh", [["auto", "Auto"], ["camioneta", "Camioneta"]], x.veh)) + "</div>" +
+      fld("Cliente", '<input type="text" id="t-name" list="cl" value="' + esc(nombrePre) + '" placeholder="Nombre y apellido" autocomplete="off">') +
+      '<div class="f2">' + fld("WhatsApp", '<input type="tel" id="t-phone" value="' + esc(phonePre) + '">') + fld("Vehículo", sel("t-veh", [["auto", "Auto"], ["camioneta", "Camioneta"]], x.veh)) + "</div>" +
       fld("Servicio", sel("t-svc", svcOpts(), x.service)) + fld("Precio acordado (pesos)", '<input type="number" id="t-total" inputmode="numeric" min="0" step="1000" value="' + (x.total === undefined || x.total === null ? "" : x.total) + '" placeholder="">') + '<p class="hint" style="margin-top:-6px">Dejalo vacío para usar el precio de lista. Sirve para calcular cuánto falta cobrar después de la seña.</p>' + fld("Estado", sel("t-est", [["pend", "Falta seña"], ["conf", "Confirmado"], ["hecho", "Realizado"], ["canc", "Cancelado"]], x.estado)) +
       fld("Nota (opcional)", '<input type="text" id="t-nota" value="' + esc(x.nota || "") + '">') +
       '<div class="mfoot"><button class="btn" data-act="close">Cancelar</button><button class="btn p" data-act="save-t" data-id="' + (x.id || "") + '">Guardar</button></div>');
@@ -1058,8 +1126,36 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
       fld("Vehículo (marca y modelo)", '<input type="text" id="c-veh" value="' + esc(c.vehicle) + '" placeholder="Ej: VW Amarok">') + fld("Notas", '<textarea id="c-notes">' + esc(c.notes) + "</textarea>") +
       '<div class="mfoot">' + (c.id ? '<button class="btn g" data-act="del-cli" data-id="' + c.id + '">Borrar</button>' : "") + '<button class="btn" data-act="close">Cancelar</button><button class="btn p" data-act="save-cli" data-id="' + (c.id || "") + '">Guardar</button></div>');
   }
+  // Marca/desmarca una conversación como "cliente potencial": la separa en su
+  // propia sección en la bandeja y crea (o borra) un seguimiento para que no
+  // se pierda -usa el mismo mecanismo de "Seguimientos" que ya existe para
+  // post venta, solo que apuntando de vuelta a esta charla (f.crmConv).
+  function togglePotencial(convId) {
+    var c = crmConvPorId(convId); if (!c) return;
+    c.potencial = !c.potencial;
+    if (c.potencial) {
+      var u = crmUbicar(convId);
+      var ph = u.ch === "wa" ? (c.phone || "") : "";
+      var pc = ph ? findByPhone(ph) : null;
+      var nombre = pc ? pc.name : (c.nombre || (u.ch === "wa" ? ph : ("@" + c.username)) || "Cliente");
+      var cli = ensureClient(nombre, ph);
+      DB.follow.push({ id: uid(), cid: cli.id, iid: "", type: "potencial", due: addDays(today(), 3), done: false, crmConv: convId });
+    } else {
+      DB.follow = DB.follow.filter(function (f) { return !(f.type === "potencial" && f.crmConv === convId); });
+    }
+    save(); render(); toast(c.potencial ? "Marcado como cliente potencial" : "Ya no es potencial");
+  }
+  function formTurDesdeCrm(convId) {
+    var c = crmConvPorId(convId); if (!c) return;
+    var u = crmUbicar(convId);
+    var ph = u.ch === "wa" ? (c.phone || "") : "";
+    var pc = ph ? findByPhone(ph) : null;
+    var nombre = pc ? pc.name : (c.nombre || "");
+    CRM_TURNO_DESDE = convId;
+    formTur({ date: today(), time: "09:00", veh: "auto", service: "Lavado premium", estado: "pend", name: nombre, phone: ph });
+  }
   function formFu() {
-    openM('<h3>Nuevo seguimiento<button class="icon" data-act="close">✕</button></h3>' + cliList() + fld("Cliente", '<input type="text" id="u-name" list="cl" autocomplete="off" placeholder="Elegí un cliente">') + fld("Tipo", sel("u-type", [["post", FTXT.post], ["recordatorio", FTXT.recordatorio], ["mantenimiento", FTXT.mantenimiento], ["reactivar", FTXT.reactivar], ["otro", FTXT.otro]], "post")) + fld("Cuándo", '<input type="date" id="u-due" value="' + addDays(today(), 3) + '">') +
+    openM('<h3>Nuevo seguimiento<button class="icon" data-act="close">✕</button></h3>' + cliList() + fld("Cliente", '<input type="text" id="u-name" list="cl" autocomplete="off" placeholder="Elegí un cliente">') + fld("Tipo", sel("u-type", [["post", FTXT.post], ["recordatorio", FTXT.recordatorio], ["mantenimiento", FTXT.mantenimiento], ["reactivar", FTXT.reactivar], ["potencial", FTXT.potencial], ["otro", FTXT.otro]], "post")) + fld("Cuándo", '<input type="date" id="u-due" value="' + addDays(today(), 3) + '">') +
       '<div class="mfoot"><button class="btn" data-act="close">Cancelar</button><button class="btn p" data-act="save-fu">Guardar</button></div>');
   }
   function formPrecio(p) {
@@ -1141,7 +1237,17 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     if (!rec) { rec = { id: uid() }; DB.turnos.push(rec); }
     rec.date = date; rec.time = gv("t-time"); rec.cid = c.id; rec.veh = gv("t-veh"); rec.service = gv("t-svc"); rec.estado = gv("t-est"); rec.nota = gv("t-nota"); rec.total = gv("t-total") === "" ? "" : Math.round(+gv("t-total") || 0);
     delete rec.sinConfirmar; delete rec.clienteSinConfirmar;
-    save(); closeM(); if (UI.sub !== "cal") UI.sub = "tur"; else UI.day = date; if (UI.sub === "cal") UI.month = date.slice(0, 7); render(); toast("Turno guardado");
+    var vinoDelCrm = CRM_TURNO_DESDE; CRM_TURNO_DESDE = "";
+    save(); closeM();
+    if (vinoDelCrm) {
+      UI.tab = "crm"; UI.crmView = "dm"; UI.crmArchivadas = false; UI.crmConv = vinoDelCrm;
+      render();
+      var inp = $("crm-text");
+      if (inp) { inp.value = "Quedó anotado tu turno para el " + dLong(rec.date) + " a las " + rec.time + " hs (" + rec.service + "). ¡Te esperamos en RDETAIL!"; inp.focus(); }
+      toast("Turno guardado — revisá el mensaje y tocá Enviar");
+      return;
+    }
+    if (UI.sub !== "cal") UI.sub = "tur"; else UI.day = date; if (UI.sub === "cal") UI.month = date.slice(0, 7); render(); toast("Turno guardado");
   }
   function saveCli(id) {
     var name = gv("c-name").trim(); if (!name) return toast("Falta el nombre");
@@ -1293,6 +1399,41 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
         toast(e.message === "wa_not_configured" ? "WhatsApp todavía no está conectado" : e.message === "ig_not_configured" ? "Instagram todavía no está conectado" : "No se pudo enviar el mensaje");
       });
     },
+    "crm-toggle-arch": function () { UI.crmArchivadas = !UI.crmArchivadas; UI.crmConv = ""; render(); },
+    "crm-ver-ficha": function (id) { openCli(id); },
+    "crm-tag-add": function (id) {
+      var inp = $("crm-tag-input"), v = inp ? inp.value.trim() : ""; if (!v) return;
+      var c = crmConvPorId(id); if (!c) return;
+      c.tags = c.tags || []; if (c.tags.indexOf(v) < 0) c.tags.push(v);
+      save(); render();
+    },
+    "crm-tag-del": function (id) {
+      var p = id.split("|"), convId = p[0], tag = decodeURIComponent(p[1] || "");
+      var c = crmConvPorId(convId); if (!c || !c.tags) return;
+      c.tags = c.tags.filter(function (x) { return x !== tag; });
+      save(); render();
+    },
+    "crm-nota": function (id) {
+      var c = crmConvPorId(id); if (!c) return;
+      var ta = $("crm-nota-text"); c.nota = ta ? ta.value : "";
+      save(); toast("Nota guardada");
+    },
+    "crm-archive": function (id) {
+      var c = crmConvPorId(id); if (!c) return;
+      c.archivada = !c.archivada; if (c.archivada) UI.crmConv = "";
+      save(); render(); toast(c.archivada ? "Conversación archivada" : "Conversación restaurada");
+    },
+    "crm-potencial": function (id) { togglePotencial(id); },
+    "crm-turno": function (id) { formTurDesdeCrm(id); },
+    "crm-tpl": function (id) {
+      var textos = {
+        precios: "Mirá nuestra lista de precios y promos acá: https://rdetailarg.netlify.app/",
+        horarios: "Atendemos de lunes a sábado de 9 a 20 hs. Los domingos no abrimos.",
+        turno: "¿Qué día y horario te queda bien para coordinar el turno?",
+      };
+      var inp = $("crm-text"); if (inp) { inp.value = textos[id] || ""; inp.focus(); }
+    },
+    "ir-a-charla": function (id) { UI.tab = "crm"; UI.crmView = "dm"; UI.crmArchivadas = false; UI.crmConv = id; render(); window.scrollTo(0, 0); },
     logout: function () { logout(false); },
     "exit-demo": function () { location.href = location.pathname; }
   };
@@ -1310,6 +1451,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     if (["p-auto-price", "p-auto-disc", "p-cam-price", "p-cam-disc"].indexOf(e.target.id) >= 0) precioFormUI();
     if (e.target.id === "pq") { UI.pq = e.target.value; var pp = e.target.selectionStart; render(); var pe = $("pq"); if (pe) { pe.focus(); pe.setSelectionRange(pp, pp); } }
     if (e.target.id === "q") { UI.q = e.target.value; var pos = e.target.selectionStart; render(); var q = $("q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }
+    if (e.target.id === "crm-q") { UI.crmQ = e.target.value; var pos2 = e.target.selectionStart; render(); var cq = $("crm-q"); if (cq) { cq.focus(); cq.setSelectionRange(pos2, pos2); } }
   });
   document.addEventListener("change", function (e) {
     if (e.target.hasAttribute("data-edit")) {
