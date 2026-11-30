@@ -163,6 +163,7 @@ main{padding-block:22px}
 .bub{max-width:78%;padding:9px 13px;border-radius:14px;font-size:.88rem}
 .bub p{margin:0;white-space:pre-wrap;word-break:break-word}
 .bub small{display:block;margin-top:3px;font-size:.64rem;opacity:.7}
+.bub audio{display:block;width:240px;max-width:100%;height:32px;margin-top:4px}
 .bub.in{align-self:flex-start;background:var(--asphalt);border:1px solid var(--g1)}
 .bub.out{align-self:flex-end;background:var(--red);color:#fff}
 .sendbar{display:flex;gap:8px;margin-top:10px}
@@ -994,7 +995,11 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
         '<button type="button" class="btn sm g" data-act="crm-tpl" data-id="ubicacion">Ubicación</button></div>';
       var nota = '<div class="crmnota"><textarea id="crm-nota-text" placeholder="Nota interna (no se la manda al cliente)">' + esc(conv.nota) + '</textarea><button type="button" class="btn sm" data-act="crm-nota" data-id="' + conv.id + '">Guardar nota</button></div>';
       principal = '<div class="crmmain"><div class="crmhead"><span>' + (conv.ch === "wa" ? "💬 " : "📷 ") + esc(titulo) + "</span>" + botones + "</div>" + banner + tagsHtml +
-        '<div class="thread">' + (msgs.length ? msgs.map(function (x) { return '<div class="bub ' + (x.dir === "out" ? "out" : "in") + '"><p>' + esc(x.text) + '</p><small>' + esc(x.time) + "</small></div>"; }).join("") : '<div class="empty">Todavía no hay mensajes con esta persona.</div>') + "</div>" +
+        '<div class="thread">' + (msgs.length ? msgs.map(function (x) {
+          var audio = x.audioFile ? '<audio controls preload="none" src="/audios/' + encodeURIComponent(x.audioFile) + '"></audio>'
+            : x.audioId ? '<audio controls preload="none" src="/.netlify/functions/wa-audio?id=' + encodeURIComponent(x.audioId) + '&tok=' + encodeURIComponent(TOKEN) + '"></audio>' : "";
+          return '<div class="bub ' + (x.dir === "out" ? "out" : "in") + '"><p>' + esc(x.text) + '</p>' + audio + '<small>' + esc(x.time) + "</small></div>";
+        }).join("") : '<div class="empty">Todavía no hay mensajes con esta persona.</div>') + "</div>" +
         plantillas + '<div class="sendbar"><input id="crm-text" type="text" placeholder="Escribir un mensaje..." maxlength="1000"><button type="button" class="btn p" data-act="crm-send" data-id="' + conv.id + '">Enviar</button></div>' + nota + "</div>";
     }
     return '<div class="sec"><h2>Mensajes directos</h2><div class="crmgrid">' + lista + principal + "</div></div>";
