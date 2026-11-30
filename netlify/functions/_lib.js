@@ -13,7 +13,8 @@ function settings() {
     if (!sa.client_email || !sa.private_key) return null;
     return {
       sa, sheetId, password, calendarId: process.env.GOOGLE_CALENDAR_ID || "", calendarId2: process.env.GOOGLE_CALENDAR_ID_2 || "", secret: process.env.PANEL_SECRET || sa.private_key.slice(-200),
-      igToken: process.env.IG_ACCESS_TOKEN || "", igId: process.env.IG_BUSINESS_ID || "", igAppSecret: process.env.IG_APP_SECRET || "", igVerifyToken: process.env.IG_VERIFY_TOKEN || ""
+      igToken: process.env.IG_ACCESS_TOKEN || "", igId: process.env.IG_BUSINESS_ID || "", igAppSecret: process.env.IG_APP_SECRET || "", igVerifyToken: process.env.IG_VERIFY_TOKEN || "",
+      evolutionUrl: process.env.EVOLUTION_URL || "", evolutionApiKey: process.env.EVOLUTION_API_KEY || "", evolutionInstancia: process.env.RDETAIL_EVOLUTION_INSTANCIA || "rdetail"
     };
   } catch (e) { return null; }
 }

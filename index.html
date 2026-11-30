@@ -361,12 +361,12 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
 
   // ---------- datos y sincronización ----------
   var API = "/.netlify/functions/";
-  var COLS = ["clients", "turnos", "ingresos", "gastos", "follow", "ig_conversations", "ig_messages", "ig_comments", "precios"];
+  var COLS = ["clients", "turnos", "ingresos", "gastos", "follow", "ig_conversations", "ig_messages", "ig_comments", "wa_conversations", "wa_messages", "precios"];
   var mem = {};
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return mem[k] || null; } }
   function lsSet(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch (e) {} }
   function lsDel(k) { delete mem[k]; try { localStorage.removeItem(k); } catch (e) {} }
-  function blank() { return { v: 1, demo: false, clients: [], turnos: [], ingresos: [], gastos: [], follow: [], ig_conversations: [], ig_messages: [], ig_comments: [], precios: [] }; }
+  function blank() { return { v: 1, demo: false, clients: [], turnos: [], ingresos: [], gastos: [], follow: [], ig_conversations: [], ig_messages: [], ig_comments: [], wa_conversations: [], wa_messages: [], precios: [] }; }
   var DEMO = /demo/.test(location.hash);
   var DB = blank(), SNAP = {}, QUEUE = [], TOKEN = lsGet("rdp_token") || "", STATUS = "ok", flushing = false, retry = null;
   try { var c0 = JSON.parse(lsGet("rdp_cache") || "null"); if (c0 && c0.ingresos) { DB = c0; DB.demo = false; } } catch (e) {}
@@ -874,28 +874,34 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     l.forEach(function (x) { var f = { type: "reactivar" }, ing = x.s.ing[0]; h += '<div class="fu"><div class="row"><h4>' + esc(x.c.name) + '</h4><span class="chip r" style="margin-left:auto">' + daysBetween(x.s.last, t) + ' días sin venir</span></div><p>Último trabajo: ' + esc(ing.service) + " · " + dLong(ing.date) + " · total " + money(x.s.tot) + '</p><div class="acts"><a class="btn wa sm" target="_blank" rel="noopener" href="' + waLink(x.c.phone, fmsg(f, x.c, ing)) + '">WhatsApp</a><button class="btn sm" data-act="open-cli" data-id="' + x.c.id + '">Ver ficha</button></div></div>'; });
     return h + "</div>";
   }
-  // ---- CRM: por ahora solo Instagram; WhatsApp se suma después (vía Evolution)
+  // ---- CRM: Instagram y WhatsApp (vía Evolution) juntos en una sola bandeja
   function vCrm() {
     var pend = DB.ig_comments.filter(function (x) { return !x.replied; }).length;
-    var h = '<div class="sub" id="sub">' + [["dm", "Mensajes", DB.ig_conversations.filter(function (c) { return c.unread; }).length], ["com", "Comentarios", pend]].map(function (x) {
+    var unreadDm = DB.ig_conversations.filter(function (c) { return c.unread; }).length + DB.wa_conversations.filter(function (c) { return c.unread; }).length;
+    var h = '<div class="sub" id="sub">' + [["dm", "Mensajes", unreadDm], ["com", "Comentarios", pend]].map(function (x) {
       return '<button data-act="crm-view" data-id="' + x[0] + '" aria-selected="' + (UI.crmView === x[0]) + '">' + x[1] + (x[2] ? "<b>" + x[2] + "</b>" : "") + "</button>";
     }).join("") + "</div>";
     return h + (UI.crmView === "com" ? vCrmComments() : vCrmDm());
   }
+  function crmConvs() {
+    return DB.ig_conversations.map(function (c) { return { id: "ig:" + c.id, ch: "ig", raw: c, title: "@" + c.username, lastText: c.lastText, lastDate: c.lastDate, lastTime: c.lastTime, unread: c.unread }; })
+      .concat(DB.wa_conversations.map(function (c) { return { id: "wa:" + c.id, ch: "wa", raw: c, title: c.nombre || c.phone, lastText: c.lastText, lastDate: c.lastDate, lastTime: c.lastTime, unread: c.unread }; }))
+      .sort(function (a, b) { return (b.lastDate + b.lastTime) < (a.lastDate + a.lastTime) ? -1 : 1; });
+  }
   function vCrmDm() {
-    var convs = DB.ig_conversations.slice().sort(function (a, b) { return (b.lastDate + b.lastTime) < (a.lastDate + a.lastTime) ? -1 : 1; });
+    var convs = crmConvs();
     if (!UI.crmConv || !convs.some(function (c) { return c.id === UI.crmConv; })) UI.crmConv = convs.length ? convs[0].id : "";
     var h = '<div class="sec"><h2>Mensajes directos</h2>';
     if (!convs.length) {
-      return h + '<div class="card empty">Todavía no llegó ningún mensaje de Instagram. En cuanto alguien te escriba, va a aparecer acá.</div></div>';
+      return h + '<div class="card empty">Todavía no llegó ningún mensaje de Instagram o WhatsApp. En cuanto alguien te escriba, va a aparecer acá.</div></div>';
     }
     h += '<div class="card crmlist">' + convs.map(function (c) {
-      return '<button type="button" class="crmrow' + (c.id === UI.crmConv ? " sel" : "") + (c.unread ? " unread" : "") + '" data-act="crm-open" data-id="' + c.id + '"><span class="tx"><b>@' + esc(c.username) + '</b><span>' + esc(c.lastText || "") + '</span></span><em>' + esc(c.lastTime || "") + "</em></button>";
+      return '<button type="button" class="crmrow' + (c.id === UI.crmConv ? " sel" : "") + (c.unread ? " unread" : "") + '" data-act="crm-open" data-id="' + c.id + '"><span class="tx"><b>' + (c.ch === "wa" ? "💬 " : "📷 ") + esc(c.title) + '</b><span>' + esc(c.lastText || "") + '</span></span><em>' + esc(c.lastTime || "") + "</em></button>";
     }).join("") + "</div></div>";
     var conv = convs.filter(function (c) { return c.id === UI.crmConv; })[0];
     if (conv) {
-      var msgs = DB.ig_messages.filter(function (x) { return x.convId === conv.id; }).sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; });
-      h += '<div class="sec"><h2>@' + esc(conv.username) + '</h2><div class="card thread">' + (msgs.length ? msgs.map(function (x) { return '<div class="bub ' + (x.dir === "out" ? "out" : "in") + '"><p>' + esc(x.text) + '</p><small>' + esc(x.time) + "</small></div>"; }).join("") : '<div class="empty">Todavía no hay mensajes con esta persona.</div>') + '</div><div class="sendbar"><input id="crm-text" type="text" placeholder="Escribir un mensaje..." maxlength="1000"><button type="button" class="btn p" data-act="crm-send" data-id="' + conv.id + '">Enviar</button></div></div>';
+      var msgs = (conv.ch === "wa" ? DB.wa_messages : DB.ig_messages).filter(function (x) { return x.convId === conv.raw.id; }).sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; });
+      h += '<div class="sec"><h2>' + (conv.ch === "wa" ? "💬 " : "📷 ") + esc(conv.title) + '</h2><div class="card thread">' + (msgs.length ? msgs.map(function (x) { return '<div class="bub ' + (x.dir === "out" ? "out" : "in") + '"><p>' + esc(x.text) + '</p><small>' + esc(x.time) + "</small></div>"; }).join("") : '<div class="empty">Todavía no hay mensajes con esta persona.</div>') + '</div><div class="sendbar"><input id="crm-text" type="text" placeholder="Escribir un mensaje..." maxlength="1000"><button type="button" class="btn p" data-act="crm-send" data-id="' + conv.id + '">Enviar</button></div></div>';
     }
     return h;
   }
@@ -1247,23 +1253,30 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     },
     "crm-open": function (id) {
       UI.crmConv = id;
-      var c = DB.ig_conversations.filter(function (x) { return x.id === id; })[0];
+      var ch = id.split(":")[0], realId = id.slice(ch.length + 1);
+      var list = ch === "wa" ? DB.wa_conversations : DB.ig_conversations;
+      var c = list.filter(function (x) { return x.id === realId; })[0];
       if (c && c.unread) { c.unread = false; save(); }
       render();
     },
     "crm-send": function (id) {
       var input = $("crm-text"), text = input ? input.value.trim() : "";
       if (!text) return;
+      var ch = id.split(":")[0], realId = id.slice(ch.length + 1);
       var btn = document.querySelector('[data-act="crm-send"][data-id="' + id + '"]'); if (btn) btn.disabled = true;
-      api("ig-send", { psid: id, text: text }, "POST").then(function (r) {
+      var fn = ch === "wa" ? "wa-send" : "ig-send";
+      var payload = ch === "wa" ? { phone: realId, text: text } : { psid: realId, text: text };
+      api(fn, payload, "POST").then(function (r) {
         var now = new Date(), date = ymd(now), time = pad(now.getHours()) + ":" + pad(now.getMinutes());
-        DB.ig_messages.push({ id: r.mid || uid(), convId: id, dir: "out", text: text, date: date, time: time });
-        var c = DB.ig_conversations.filter(function (x) { return x.id === id; })[0];
+        var msgs = ch === "wa" ? DB.wa_messages : DB.ig_messages;
+        msgs.push({ id: r.mid || uid(), convId: realId, dir: "out", text: text, date: date, time: time });
+        var list = ch === "wa" ? DB.wa_conversations : DB.ig_conversations;
+        var c = list.filter(function (x) { return x.id === realId; })[0];
         if (c) { c.lastText = text; c.lastDate = date; c.lastTime = time; }
         save(); render();
       }).catch(function (e) {
         if (btn) btn.disabled = false;
-        toast(e.message === "ig_not_configured" ? "Instagram todavía no está conectado" : "No se pudo enviar el mensaje");
+        toast(e.message === "wa_not_configured" ? "WhatsApp todavía no está conectado" : e.message === "ig_not_configured" ? "Instagram todavía no está conectado" : "No se pudo enviar el mensaje");
       });
     },
     logout: function () { logout(false); },
