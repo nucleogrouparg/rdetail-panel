@@ -528,7 +528,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
       else $("lg-msg").textContent = x.r.status === 401 ? "Contraseña incorrecta." : x.r.status === 503 ? "Falta terminar la configuración del panel." : "No se pudo entrar. Probá de nuevo.";
     }).catch(function () { b.disabled = false; $("lg-msg").textContent = "Sin conexión. Probá de nuevo."; });
   }
-  var UI = { tab: "num", month: curM(), sub: "seg", q: "", day: "", crmConv: "", crmView: "dm", crmQ: "", crmArchivadas: false };
+  var UI = { tab: "num", month: curM(), sub: "seg", q: "", day: "", crmConv: "", crmView: "dm", crmQ: "", crmArchivadas: false, crmTurno: "" };
 
   function toast(t) { var el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove("on"); }, 2200); }
 
@@ -920,11 +920,16 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     }).join("") + "</div>";
     return h + (UI.crmView === "com" ? vCrmComments() : vCrmDm());
   }
+  function tieneTurno(phone) {
+    var cli = phone ? findByPhone(phone) : null;
+    if (!cli) return false;
+    return DB.turnos.some(function (t) { return t.cid === cli.id && t.estado !== "canc"; });
+  }
   function crmConvs() {
     return DB.ig_conversations.map(function (c) {
-      return { id: "ig:" + c.id, ch: "ig", raw: c, title: "@" + c.username, phone: "", lastText: c.lastText, lastDate: c.lastDate, lastTime: c.lastTime, unread: c.unread, tags: c.tags || [], nota: c.nota || "", archivada: !!c.archivada, potencial: !!c.potencial, botPendiente: false };
+      return { id: "ig:" + c.id, ch: "ig", raw: c, title: "@" + c.username, phone: "", lastText: c.lastText, lastDate: c.lastDate, lastTime: c.lastTime, unread: c.unread, tags: c.tags || [], nota: c.nota || "", archivada: !!c.archivada, potencial: !!c.potencial, botPendiente: false, hasTurno: false };
     }).concat(DB.wa_conversations.map(function (c) {
-      return { id: "wa:" + c.id, ch: "wa", raw: c, title: c.nombre || c.phone, phone: c.phone || "", lastText: c.lastText, lastDate: c.lastDate, lastTime: c.lastTime, unread: c.unread, tags: c.tags || [], nota: c.nota || "", archivada: !!c.archivada, potencial: !!c.potencial, botPendiente: !!c.botPendiente };
+      return { id: "wa:" + c.id, ch: "wa", raw: c, title: c.nombre || c.phone, phone: c.phone || "", lastText: c.lastText, lastDate: c.lastDate, lastTime: c.lastTime, unread: c.unread, tags: c.tags || [], nota: c.nota || "", archivada: !!c.archivada, potencial: !!c.potencial, botPendiente: !!c.botPendiente, hasTurno: tieneTurno(c.phone) };
     })).sort(function (a, b) { return (b.lastDate + b.lastTime) < (a.lastDate + a.lastTime) ? -1 : 1; });
   }
   // id compuesto "ig:xxx" / "wa:xxx" -> {ch, realId, lista}
@@ -939,7 +944,12 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
   function vCrmDm() {
     var todos = crmConvs();
     var q = (UI.crmQ || "").trim().toLowerCase();
-    var matchea = function (c) { return !q || (c.title + " " + c.phone + " " + c.tags.join(" ")).toLowerCase().indexOf(q) >= 0; };
+    var matchea = function (c) {
+      if (q && (c.title + " " + c.phone + " " + c.tags.join(" ")).toLowerCase().indexOf(q) < 0) return false;
+      if (UI.crmTurno === "con" && !c.hasTurno) return false;
+      if (UI.crmTurno === "sin" && c.hasTurno) return false;
+      return true;
+    };
     var activas = todos.filter(function (c) { return !c.archivada && matchea(c); });
     var archivadas = todos.filter(function (c) { return c.archivada && matchea(c); });
     var visibles = UI.crmArchivadas ? archivadas : activas;
@@ -955,12 +965,16 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     if (!UI.crmConv || !todos.some(function (c) { return c.id === UI.crmConv; })) UI.crmConv = visibles.length ? visibles[0].id : "";
 
     function fila(c) {
+      var sub = c.phone && c.phone !== c.title ? esc(c.phone) + " · " : "";
       return '<div class="crmrow' + (c.id === UI.crmConv ? " sel" : "") + (c.unread ? " unread" : "") + (c.botPendiente ? " bot" : "") + '" data-act="crm-open" data-id="' + c.id + '">' +
-        '<span class="tx" data-act="crm-open" data-id="' + c.id + '"><b>' + (c.ch === "wa" ? "💬 " : "📷 ") + esc(c.title) + '</b><span>' + esc(c.lastText || "") + (c.tags.length ? " · " + c.tags.map(esc).join(", ") : "") + '</span></span>' +
+        '<span class="tx" data-act="crm-open" data-id="' + c.id + '"><b>' + (c.ch === "wa" ? "💬 " : "📷 ") + esc(c.title) + '</b><span>' + sub + esc(c.lastText || "") + (c.tags.length ? " · " + c.tags.map(esc).join(", ") : "") + '</span></span>' +
         '<span class="colend"><em>' + esc(c.lastTime || "") + '</em>' + (c.unread ? "" : '<button type="button" class="unreadbtn" data-act="crm-mark-unread" data-id="' + c.id + '" title="Marcar como no leído">●</button>') + "</span></div>";
     }
 
     var listaHtml = '<input type="search" id="crm-q" placeholder="Buscar por nombre, teléfono o etiqueta" value="' + esc(UI.crmQ || "") + '" style="margin-bottom:10px">';
+    listaHtml += '<div class="row" style="gap:6px;margin-bottom:10px;flex-wrap:wrap">' + [["", "Todos"], ["con", "Con turno"], ["sin", "Sin turno"]].map(function (x) {
+      return '<button type="button" class="btn sm' + (UI.crmTurno === x[0] ? " p" : " g") + '" data-act="crm-turno-filtro" data-id="' + x[0] + '">' + x[1] + "</button>";
+    }).join("") + "</div>";
     if (!visibles.length) {
       listaHtml += '<div class="card empty">' + (UI.crmArchivadas ? "No hay conversaciones archivadas." : "Todavía no llegó ningún mensaje de Instagram o WhatsApp. En cuanto alguien te escriba, va a aparecer acá.") + "</div>";
     } else {
@@ -1438,6 +1452,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
       });
     },
     "crm-toggle-arch": function () { UI.crmArchivadas = !UI.crmArchivadas; UI.crmConv = ""; render(); },
+    "crm-turno-filtro": function (v) { UI.crmTurno = v; render(); },
     "crm-ver-ficha": function (id) { openCli(id); },
     "crm-tag-add": function (id) {
       var inp = $("crm-tag-input"), v = inp ? inp.value.trim() : ""; if (!v) return;
