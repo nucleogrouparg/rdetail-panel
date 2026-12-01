@@ -528,7 +528,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
       else $("lg-msg").textContent = x.r.status === 401 ? "Contraseña incorrecta." : x.r.status === 503 ? "Falta terminar la configuración del panel." : "No se pudo entrar. Probá de nuevo.";
     }).catch(function () { b.disabled = false; $("lg-msg").textContent = "Sin conexión. Probá de nuevo."; });
   }
-  var UI = { tab: "num", month: curM(), sub: "seg", q: "", day: "", crmConv: "", crmView: "dm", crmQ: "", crmArchivadas: false, crmTurno: "", crmTag: "" };
+  var UI = { tab: "num", month: curM(), sub: "seg", q: "", day: "", crmConv: "", crmView: "dm", crmQ: "", crmArchivadas: false, crmTurno: "", crmTag: "", crmAbierto: {} };
 
   function toast(t) { var el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove("on"); }, 2200); }
 
@@ -992,13 +992,21 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
           return '<button type="button" class="btn sm' + (UI.crmTag === tg ? " p" : " g") + '" data-act="crm-tag-filtro" data-id="' + esc(tg) + '">' + esc(tg) + "</button>";
         }).join("") + "</div>";
     }
+    // Las secciones arrancan plegadas (solo título + cantidad) y cada una se
+    // despliega clickeándola; el estado se guarda en UI.crmAbierto por clave.
+    function grupo(key, titulo, arr) {
+      if (!arr.length) return "";
+      var abierto = !!UI.crmAbierto[key];
+      return '<div class="crmgrupo" style="cursor:pointer" data-act="crm-toggle-grupo" data-id="' + key + '">' + (abierto ? "▾ " : "▸ ") + titulo + " (" + arr.length + ")</div>" +
+        (abierto ? '<div class="card crmlist">' + arr.map(fila).join("") + "</div>" : "");
+    }
     if (!visibles.length) {
       listaHtml += '<div class="card empty">' + (UI.crmArchivadas ? "No hay conversaciones archivadas." : "Todavía no llegó ningún mensaje de Instagram o WhatsApp. En cuanto alguien te escriba, va a aparecer acá.") + "</div>";
     } else {
-      if (pendientesBot.length) listaHtml += '<div class="crmgrupo">🤖 Pendiente del bot</div><div class="card crmlist">' + pendientesBot.map(fila).join("") + "</div>";
-      if (sinContestar.length) listaHtml += '<div class="crmgrupo">🔴 Sin contestar</div><div class="card crmlist">' + sinContestar.map(fila).join("") + "</div>";
-      if (potenciales.length) listaHtml += '<div class="crmgrupo">⭐ Clientes potenciales</div><div class="card crmlist">' + potenciales.map(fila).join("") + "</div>";
-      if (esperando.length) listaHtml += '<div class="crmgrupo">🕓 Esperando respuesta</div><div class="card crmlist">' + esperando.map(fila).join("") + "</div>";
+      listaHtml += grupo("bot", "🤖 Pendiente del bot", pendientesBot);
+      listaHtml += grupo("sin", "🔴 Sin contestar", sinContestar);
+      listaHtml += grupo("pot", "⭐ Clientes potenciales", potenciales);
+      listaHtml += grupo("esp", "🕓 Esperando respuesta", esperando);
     }
     listaHtml += '<button type="button" class="btn sm g" data-act="crm-toggle-arch" style="margin-top:10px">' + (UI.crmArchivadas ? "← Ver activas" : "Ver archivadas (" + archivadas.length + ")") + "</button>";
     var lista = '<div class="crmside">' + listaHtml + "</div>";
@@ -1492,6 +1500,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     "crm-toggle-arch": function () { UI.crmArchivadas = !UI.crmArchivadas; UI.crmConv = ""; render(); },
     "crm-turno-filtro": function (v) { UI.crmTurno = v; render(); },
     "crm-tag-filtro": function (v) { UI.crmTag = v; render(); },
+    "crm-toggle-grupo": function (v) { UI.crmAbierto[v] = !UI.crmAbierto[v]; render(); },
     "crm-ver-ficha": function (id) { openCli(id); },
     "crm-tag-add": function (id) {
       var inp = $("crm-tag-input"), v = inp ? inp.value.trim() : ""; if (!v) return;
