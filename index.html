@@ -352,6 +352,12 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
   var DOW = ["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"];
   var WA_NUM = "5491135879376";
   var PAGOS = ["Efectivo","Transferencia","Mercado Pago","Tarjeta"];
+  // Mensaje que ya mandaba el bot (hardcodeado) para el flujo "completo" del
+  // anuncio de Preventa/Full, migrado al campo "mensaje" del servicio la
+  // primera vez que corre esta versión del panel: así el que ya estaba en
+  // uso queda visible/editable desde acá, sin cambiar lo que recibe el
+  // cliente hasta que el dueño lo toque.
+  var PREVENTA_MENSAJE_MIGRACION = '🔥 Promo Preventa/Full 🔥\n\n‼️ Servicio Preventa/Full ‼️\nAntes: {precio_auto_antes} ❌\nAhora: {precio_auto} ✅\nPrecio final, con el 20% de descuento ya aplicado.\n\n✅ Interior completo: butacas, techo, plásticos, alfombras y baúl.\n✅ Lavado premium de carrocería con descontaminado.\n✅ Detallado de motor con acondicionado.\n✅ Pulido y abrillantado 3 en 1, con 6 meses de duración.\n\n🎯 Tu vehículo en las mejores condiciones, al mejor precio.\n\n⏳ Promo válida por 15 días.\nPodés hacer tu turno por acá o por nuestra página web: https://rdetailarg.netlify.app/\n\n*Contamos con servicios más económicos en el caso que quieras!*';
   var PRECIOS_SEED = [
     { webId: "preventa", name: "Preventa", tag: "", auto: { price: 312499, disc: 20 }, camioneta: { price: 362499, disc: 20 } },
     { webId: "promo-interior", name: "Promo interior y lavado", tag: "", auto: { price: 212499, disc: 20 }, camioneta: { price: 249999, disc: 20 } },
@@ -437,6 +443,10 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     DB = n; SNAP = snapOf(DB); persist();
     if (!DEMO && !DB.precios.length) { DB.precios = PRECIOS_SEED.map(function (p, i) { return Object.assign({ id: uid(), order: i }, p); }); save(); }
     else if (!DEMO && DB.precios.some(function (p) { return !p.webId; })) { DB.precios.forEach(function (p) { if (!p.webId && PRECIOS_SEED[p.order]) p.webId = PRECIOS_SEED[p.order].webId; }); save(); } // migración: completa el id de la web en lo ya cargado
+    if (!DEMO && DB.precios.length) {
+      var pv = DB.precios.filter(function (p) { return p.webId === "preventa" && !p.mensaje; })[0];
+      if (pv) { pv.mensaje = PREVENTA_MENSAJE_MIGRACION; save(); } // migración: el bot ya mandaba este texto hardcodeado
+    }
     if (!modalOpen() && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) render();
   }
   function flush() {
@@ -1269,8 +1279,17 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     openM('<h3>Nuevo seguimiento<button class="icon" data-act="close">✕</button></h3>' + cliList() + fld("Cliente", '<input type="text" id="u-name" list="cl" autocomplete="off" placeholder="Elegí un cliente">') + fld("Tipo", sel("u-type", [["post", FTXT.post], ["recordatorio", FTXT.recordatorio], ["mantenimiento", FTXT.mantenimiento], ["reactivar", FTXT.reactivar], ["potencial", FTXT.potencial], ["otro", FTXT.otro]], "post")) + fld("Cuándo", '<input type="date" id="u-due" value="' + addDays(today(), 3) + '">') +
       '<div class="mfoot"><button class="btn" data-act="close">Cancelar</button><button class="btn p" data-act="save-fu">Guardar</button></div>');
   }
+  // Placeholders que el bot reemplaza por el precio ya calculado (con
+  // descuento aplicado para los "_antes"/sin el para el final) al mandar
+  // este mensaje. Mismo reemplazo acá, para mostrar la vista previa.
+  function resolverMensajePrecio(msg, p) {
+    var aAntes = Math.round((p.auto && p.auto.price) || 0), cAntes = Math.round((p.camioneta && p.camioneta.price) || 0);
+    return String(msg || "")
+      .replace(/\{precio_auto_antes\}/g, money(aAntes)).replace(/\{precio_camioneta_antes\}/g, money(cAntes))
+      .replace(/\{precio_auto\}/g, money(precioFinal(p, "auto"))).replace(/\{precio_camioneta\}/g, money(precioFinal(p, "camioneta")));
+  }
   function formPrecio(p) {
-    p = p || { name: "", tag: "", consultar: false, auto: { price: "", disc: "" }, camioneta: { price: "", disc: "" } };
+    p = p || { name: "", tag: "", consultar: false, mensaje: "", auto: { price: "", disc: "" }, camioneta: { price: "", disc: "" } };
     openM('<h3>' + (p.id ? "Editar servicio" : "Nuevo servicio") + '<button class="icon" data-act="close">✕</button></h3>' +
       fld("Nombre del servicio", '<input type="text" id="p-name" value="' + esc(p.name) + '">') +
       fld("Etiqueta (opcional, ej: PRINCIPAL)", '<input type="text" id="p-tag" value="' + esc(p.tag || "") + '">') +
@@ -1280,21 +1299,25 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
       '<p class="hint" id="p-auto-final" style="margin-top:-6px"></p>' +
       '<div class="f2">' + fld("Precio Camioneta", '<input type="number" id="p-cam-price" inputmode="numeric" min="0" step="1" value="' + (p.camioneta.price || "") + '">') + fld("Descuento Camioneta (%)", '<input type="number" id="p-cam-disc" inputmode="numeric" min="0" max="100" value="' + (p.camioneta.disc || "") + '">') + "</div>" +
       '<p class="hint" id="p-cam-final" style="margin-top:-6px"></p></div>' +
+      fld("Mensaje automático (opcional)", '<textarea id="p-msg" rows="5" placeholder="Si lo dejás vacío, el bot manda una línea con el nombre y el precio.">' + esc(p.mensaje || "") + "</textarea>") +
+      '<p class="hint" style="margin-top:-6px">Esto es lo que manda el bot por WhatsApp cuando preguntan puntualmente por este servicio. Podés usar {precio_auto}, {precio_camioneta}, {precio_auto_antes} y {precio_camioneta_antes}: se completan solos con los precios de arriba.</p>' +
+      '<p class="hint" id="p-msg-preview" style="white-space:pre-wrap;border:1px dashed var(--g1);padding:8px;border-radius:8px"></p>' +
       '<div class="mfoot">' + (p.id ? '<button class="btn g" data-act="del-precio" data-id="' + p.id + '">Borrar</button>' : "") + '<button class="btn" data-act="close">Cancelar</button><button class="btn p" data-act="save-precio" data-id="' + (p.id || "") + '">Guardar</button></div>');
     precioFormUI();
   }
   function precioFormUI() {
     var ap = $("p-auto-price"); if (!ap) return;
-    var af = Math.round((+ap.value || 0) * (1 - (+gv("p-auto-disc") || 0) / 100));
-    var cf = Math.round((+gv("p-cam-price") || 0) * (1 - (+gv("p-cam-disc") || 0) / 100));
-    $("p-auto-final").textContent = "Precio final: " + money(af);
-    $("p-cam-final").textContent = "Precio final: " + money(cf);
+    var p = { auto: { price: +gv("p-auto-price") || 0, disc: +gv("p-auto-disc") || 0 }, camioneta: { price: +gv("p-cam-price") || 0, disc: +gv("p-cam-disc") || 0 } };
+    $("p-auto-final").textContent = "Precio final: " + money(precioFinal(p, "auto"));
+    $("p-cam-final").textContent = "Precio final: " + money(precioFinal(p, "camioneta"));
+    var msg = gv("p-msg");
+    $("p-msg-preview").textContent = msg.trim() ? resolverMensajePrecio(msg, p) : "Sin mensaje propio: se manda \"" + (gv("p-name").trim() || "Nombre") + ": " + money(precioFinal(p, "auto")) + " auto · " + money(precioFinal(p, "camioneta")) + " camioneta\".";
   }
   function savePrecio(id) {
     var name = gv("p-name").trim(); if (!name) return toast("Falta el nombre del servicio");
     var rec = id ? DB.precios.filter(function (x) { return x.id === id; })[0] : null;
     if (!rec) { rec = { id: uid(), order: DB.precios.length }; DB.precios.push(rec); }
-    rec.name = name; rec.tag = gv("p-tag").trim(); rec.webId = gv("p-webid").trim(); rec.consultar = $("p-consultar").checked;
+    rec.name = name; rec.tag = gv("p-tag").trim(); rec.webId = gv("p-webid").trim(); rec.consultar = $("p-consultar").checked; rec.mensaje = gv("p-msg").trim();
     rec.auto = { price: Math.round(+gv("p-auto-price") || 0), disc: Math.min(100, Math.max(0, Math.round(+gv("p-auto-disc") || 0))) };
     rec.camioneta = { price: Math.round(+gv("p-cam-price") || 0), disc: Math.min(100, Math.max(0, Math.round(+gv("p-cam-disc") || 0))) };
     save(); closeM(); render(); toast("Servicio guardado");
@@ -1571,7 +1594,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     if (e.target.id === "f-amt" || e.target.id === "f-fx") conv("f");
     if (e.target.id === "f-tot") linkAmt();
     if (e.target.id === "g-amt" || e.target.id === "g-fx") conv("g");
-    if (["p-auto-price", "p-auto-disc", "p-cam-price", "p-cam-disc"].indexOf(e.target.id) >= 0) precioFormUI();
+    if (["p-auto-price", "p-auto-disc", "p-cam-price", "p-cam-disc", "p-msg", "p-name"].indexOf(e.target.id) >= 0) precioFormUI();
     if (e.target.id === "pq") { UI.pq = e.target.value; var pp = e.target.selectionStart; render(); var pe = $("pq"); if (pe) { pe.focus(); pe.setSelectionRange(pp, pp); } }
     if (e.target.id === "q") { UI.q = e.target.value; var pos = e.target.selectionStart; render(); var q = $("q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }
     if (e.target.id === "crm-q") { UI.crmQ = e.target.value; var pos2 = e.target.selectionStart; render(); var cq = $("crm-q"); if (cq) { cq.focus(); cq.setSelectionRange(pos2, pos2); } }
