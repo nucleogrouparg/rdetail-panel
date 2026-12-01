@@ -1048,7 +1048,8 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
           return '<div class="bub ' + (x.dir === "out" ? "out" : "in") + '"><p>' + esc(x.text) + '</p>' + audio + '<small>' + esc(x.time) + "</small></div>";
         }).join("") : '<div class="empty">Todavía no hay mensajes con esta persona.</div>') + "</div>" +
         plantillas + '<div class="sendbar"><input id="crm-text" type="text" placeholder="Escribir un mensaje..." maxlength="1000"><button type="button" class="btn p" data-act="crm-send" data-id="' + conv.id + '">Enviar</button></div></div>';
-      rail = '<div class="crmrail"><div><h4>Ficha</h4>' + (banner || '<p class="muted">Sin datos de contacto.</p>') + "</div>" +
+      var dueCrm = DB.follow.filter(function (f) { return !f.done && f.type === "crm" && f.due <= today(); }).length;
+      rail = '<div class="crmrail"><button type="button" class="btn sm g" data-act="ir-a-seguimientos" style="width:100%;margin-bottom:14px">🔔 Recordatorios' + (dueCrm ? ' <b class="tag">' + dueCrm + '</b>' : '') + '</button><div><h4>Ficha</h4>' + (banner || '<p class="muted">Sin datos de contacto.</p>') + "</div>" +
         '<div><h4>Etiquetas</h4>' + tagsHtml + "</div>" +
         '<div><h4>Acciones</h4>' + botones + "</div>" +
         nota + "</div>";
@@ -1501,6 +1502,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     "crm-turno-filtro": function (v) { UI.crmTurno = v; render(); },
     "crm-tag-filtro": function (v) { UI.crmTag = v; render(); },
     "crm-toggle-grupo": function (v) { UI.crmAbierto[v] = !UI.crmAbierto[v]; render(); },
+    "ir-a-seguimientos": function () { UI.tab = "cli"; UI.sub = "seg"; render(); window.scrollTo(0, 0); },
     "crm-ver-ficha": function (id) { openCli(id); },
     "crm-tag-add": function (id) {
       var inp = $("crm-tag-input"), v = inp ? inp.value.trim() : ""; if (!v) return;
