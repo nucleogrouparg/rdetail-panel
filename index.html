@@ -971,6 +971,12 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     var sinContestar = visibles.filter(function (c) { return !c.botPendiente && c.lastDir === "in"; });
     var potenciales = visibles.filter(function (c) { return !c.botPendiente && c.lastDir !== "in" && c.potencial; });
     var esperando = visibles.filter(function (c) { return !c.botPendiente && c.lastDir !== "in" && !c.potencial; });
+    // Los recordatorios con fecha (botón 🔔 de Acciones) son un tema aparte:
+    // no sacan la charla de su sección normal, solo se listan también acá,
+    // ordenados por fecha (el más próximo primero, venza o no).
+    var recordatorios = DB.follow.filter(function (f) { return !f.done && f.type === "crm" && f.crmConv; })
+      .filter(function (f) { return visibles.some(function (c) { return c.id === f.crmConv; }); })
+      .sort(function (a, b) { return a.due < b.due ? -1 : 1; });
 
     if (!UI.crmConv || !todos.some(function (c) { return c.id === UI.crmConv; })) UI.crmConv = visibles.length ? visibles[0].id : "";
 
@@ -992,13 +998,23 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
           return '<button type="button" class="btn sm' + (UI.crmTag === tg ? " p" : " g") + '" data-act="crm-tag-filtro" data-id="' + esc(tg) + '">' + esc(tg) + "</button>";
         }).join("") + "</div>";
     }
+    function filaRecordatorio(f) {
+      var c = todos.filter(function (x) { return x.id === f.crmConv; })[0];
+      if (!c) return "";
+      var t = today(), late = f.due < t, hoyMismo = f.due === t, d = daysBetween(t, f.due);
+      var chip = late ? "Hace " + (-d) + " d" : hoyMismo ? "Hoy" : "En " + d + " d";
+      var sub = c.phone && c.phone !== c.title ? esc(c.phone) + " · " : "";
+      return '<div class="crmrow' + (c.id === UI.crmConv ? " sel" : "") + '" data-act="crm-open" data-id="' + c.id + '">' +
+        '<span class="tx" data-act="crm-open" data-id="' + c.id + '"><b>' + (c.ch === "wa" ? "💬 " : "📷 ") + esc(c.title) + '</b><span>' + sub + dLong(f.due) + '</span></span>' +
+        '<span class="colend"><span class="chip ' + (late ? "r" : hoyMismo ? "y" : "") + '">' + chip + "</span></span></div>";
+    }
     // Las secciones arrancan plegadas (solo título + cantidad) y cada una se
     // despliega clickeándola; el estado se guarda en UI.crmAbierto por clave.
-    function grupo(key, titulo, arr) {
+    function grupo(key, titulo, arr, renderFila) {
       if (!arr.length) return "";
       var abierto = !!UI.crmAbierto[key];
       return '<div class="crmgrupo" style="cursor:pointer" data-act="crm-toggle-grupo" data-id="' + key + '">' + (abierto ? "▾ " : "▸ ") + titulo + " (" + arr.length + ")</div>" +
-        (abierto ? '<div class="card crmlist">' + arr.map(fila).join("") + "</div>" : "");
+        (abierto ? '<div class="card crmlist">' + arr.map(renderFila || fila).join("") + "</div>" : "");
     }
     if (!visibles.length) {
       listaHtml += '<div class="card empty">' + (UI.crmArchivadas ? "No hay conversaciones archivadas." : "Todavía no llegó ningún mensaje de Instagram o WhatsApp. En cuanto alguien te escriba, va a aparecer acá.") + "</div>";
@@ -1007,6 +1023,7 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
       listaHtml += grupo("sin", "🔴 Sin contestar", sinContestar);
       listaHtml += grupo("pot", "⭐ Clientes potenciales", potenciales);
       listaHtml += grupo("esp", "🕓 Esperando respuesta", esperando);
+      listaHtml += grupo("rec", "🔔 Recordatorios", recordatorios, filaRecordatorio);
     }
     listaHtml += '<button type="button" class="btn sm g" data-act="crm-toggle-arch" style="margin-top:10px">' + (UI.crmArchivadas ? "← Ver activas" : "Ver archivadas (" + archivadas.length + ")") + "</button>";
     var lista = '<div class="crmside">' + listaHtml + "</div>";
