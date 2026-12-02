@@ -1210,12 +1210,17 @@ h1,h2,h3,.disp,.k .v,.it .am,.cli .tot{font-variant-numeric:tabular-nums}
     x = x || { date: today(), time: "09:00", veh: "auto", service: "Lavado premium", estado: "pend" };
     var c = x.cid ? DB.clients.filter(function (y) { return y.id === x.cid; })[0] : null, hs = []; for (var h = 9; h <= 17; h++) hs.push(pad(h) + ":00");
     var nombrePre = c ? c.name : (x.name || ""), phonePre = c ? c.phone : (x.phone || "");
+    // Pagos ya cobrados contra ESTE turno (seña, saldo, total), para verlos
+    // sin tener que ir a buscarlos a la pestaña Números: solo lectura, se
+    // editan desde ahí.
+    var pagos = x.id ? DB.ingresos.filter(function (i) { return i.tid === x.id; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }) : [];
     openM('<h3>' + (x.id ? "Editar turno" : "Nuevo turno") + '<button class="icon" data-act="close">✕</button></h3>' + cliList() +
       '<div class="f2">' + fld("Fecha", '<input type="date" id="t-date" value="' + x.date + '">') + fld("Hora", sel("t-time", hs, x.time)) + "</div>" +
       fld("Cliente", '<input type="text" id="t-name" list="cl" value="' + esc(nombrePre) + '" placeholder="Nombre y apellido" autocomplete="off">') +
       '<div class="f2">' + fld("WhatsApp", '<input type="tel" id="t-phone" value="' + esc(phonePre) + '">') + fld("Vehículo", sel("t-veh", [["auto", "Auto"], ["camioneta", "Camioneta"]], x.veh)) + "</div>" +
       fld("Servicio", sel("t-svc", svcOpts(), x.service)) + fld("Precio acordado (pesos)", '<input type="number" id="t-total" inputmode="numeric" min="0" step="1000" value="' + (x.total === undefined || x.total === null ? "" : x.total) + '" placeholder="">') + '<p class="hint" style="margin-top:-6px">Dejalo vacío para usar el precio de lista. Sirve para calcular cuánto falta cobrar después de la seña.</p>' + fld("Estado", sel("t-est", [["pend", "Falta seña"], ["conf", "Confirmado"], ["hecho", "Realizado"], ["canc", "Cancelado"]], x.estado)) +
       fld("Nota (opcional)", '<input type="text" id="t-nota" value="' + esc(x.nota || "") + '">') +
+      (x.id ? '<div class="grp"><h3>Pagos recibidos</h3><div class="list">' + (pagos.length ? pagos.map(function (i) { return '<div class="it" style="grid-template-columns:54px 1fr auto"><div class="dt">' + dShort(i.date) + '</div><div class="nm">' + esc(TIPOS[i.tipo] || "Pago total") + (i.pago ? " · " + esc(i.pago) : "") + '</div><div class="am">' + money(ars(i)) + "</div></div>"; }).join("") : '<div class="empty">Sin pagos cargados todavía</div>') + "</div></div>" : "") +
       '<div class="mfoot"><button class="btn" data-act="close">Cancelar</button><button class="btn p" data-act="save-t" data-id="' + (x.id || "") + '">Guardar</button></div>');
     tpl();
   }
