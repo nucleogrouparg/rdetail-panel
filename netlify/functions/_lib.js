@@ -40,10 +40,23 @@ async function accessToken(sa) {
   return cached.token;
 }
 
-async function google(s, url, options) {
+// Reintenta un par de veces con una pausa corta si Google devuelve 429 (cuota)
+// o un 5xx: suele ser un bache de un segundo, sobre todo cuando se abre a las
+// 9 y varios clientes en cola pegan a la planilla casi juntos (ver
+// pendientes.js del bot) -antes, el primer bache tiraba abajo TODO el
+// request (sync.js lo devolvía como sheet_unavailable), aunque el cliente
+// solo escribió "Hola".
+async function google(s, url, options, intentos) {
+  intentos = intentos || 0;
   const token = await accessToken(s.sa);
   const res = await fetch(url, { ...options, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" } });
-  if (!res.ok) throw new Error("google_" + res.status);
+  if (!res.ok) {
+    if ((res.status === 429 || res.status >= 500) && intentos < 2) {
+      await new Promise((r) => setTimeout(r, 600 * (intentos + 1)));
+      return google(s, url, options, intentos + 1);
+    }
+    throw new Error("google_" + res.status);
+  }
   if (res.status === 204) return {};
   return res.json();
 }
