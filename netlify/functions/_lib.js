@@ -4,15 +4,18 @@ let cached = { token: null, exp: 0 };
 
 function settings() {
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT;
-  const sheetId = process.env.SHEET_ID;
   const password = process.env.PANEL_PASSWORD;
-  if (!raw || !sheetId || !password) return null;
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_SECRET_KEY;
+  // GOOGLE_SERVICE_ACCOUNT sigue haciendo falta (Calendar, ver sincronizarCalendario
+  // en sync.js): los datos en si ya no viven en una planilla, viven en Supabase.
+  if (!raw || !password || !supabaseUrl || !supabaseKey) return null;
   try {
     const text = raw.trim().startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8");
     const sa = JSON.parse(text);
     if (!sa.client_email || !sa.private_key) return null;
     return {
-      sa, sheetId, password, calendarId: process.env.GOOGLE_CALENDAR_ID || "", calendarId2: process.env.GOOGLE_CALENDAR_ID_2 || "", secret: process.env.PANEL_SECRET || sa.private_key.slice(-200),
+      sa, password, supabaseUrl, supabaseKey, calendarId: process.env.GOOGLE_CALENDAR_ID || "", calendarId2: process.env.GOOGLE_CALENDAR_ID_2 || "", secret: process.env.PANEL_SECRET || sa.private_key.slice(-200),
       igToken: process.env.IG_ACCESS_TOKEN || "", igId: process.env.IG_BUSINESS_ID || "", igAppSecret: process.env.IG_APP_SECRET || "", igVerifyToken: process.env.IG_VERIFY_TOKEN || "",
       evolutionUrl: process.env.EVOLUTION_URL || "", evolutionApiKey: process.env.EVOLUTION_API_KEY || "", evolutionInstancia: process.env.RDETAIL_EVOLUTION_INSTANCIA || "rdetail"
     };
@@ -94,45 +97,75 @@ function samePassword(a, b) {
 }
 const json = (status, body) => ({ statusCode: status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify(body) });
 
-// ---- planilla "datos": una fila por registro (coleccion | id | json | modificado)
-const SHEET = "datos", SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets/";
-async function sheetRows(s) {
-  const r = await google(s, SHEETS_API + s.sheetId + "/values/" + SHEET + "!A:D?majorDimension=ROWS");
-  return r.values || [];
-}
-// aplica una lista de ops {c,id,d} (d=null borra) sobre la planilla y devuelve los datos agrupados por colección
-async function sheetApply(s, cols, ops, rows) {
-  if (!rows) rows = await sheetRows(s);
-  if (!rows.length) {
-    await google(s, SHEETS_API + s.sheetId + "/values/" + SHEET + "!A1:D1?valueInputOption=RAW", { method: "PUT", body: JSON.stringify({ values: [["coleccion", "id", "datos", "modificado"]] }) });
-    rows = [["coleccion", "id", "datos", "modificado"]];
+// ---- Supabase: reemplaza la planilla como backend de datos (una fila por
+// registro: coleccion | id | json | modificado, misma forma que tenia la
+// planilla para no tener que tocar sincronizarCalendario). Calendar sigue
+// siendo Google (ver google() arriba), esto es solo para los datos.
+const SUPA_TABLE = "datos";
+async function supa(s, path, options, intentos) {
+  intentos = intentos || 0;
+  let res;
+  try {
+    res = await fetch(s.supabaseUrl + "/rest/v1/" + path, {
+      ...options,
+      headers: Object.assign({ apikey: s.supabaseKey, Authorization: "Bearer " + s.supabaseKey, "Content-Type": "application/json" }, options && options.headers),
+    });
+  } catch (e) {
+    if (intentos < 2) { await new Promise((r) => setTimeout(r, 600 * (intentos + 1))); return supa(s, path, options, intentos + 1); }
+    throw new Error("supabase_red_" + (e && e.message || e));
   }
-  const index = {};
-  rows.forEach((r, i) => { if (i > 0 && r[0] && r[1]) index[r[0] + "|" + r[1]] = i + 1; }); // número de fila (1 = encabezado)
-  const now = new Date().toISOString();
-  const updates = [], appends = [];
+  if (!res.ok) {
+    if ((res.status === 429 || res.status >= 500) && intentos < 2) { await new Promise((r) => setTimeout(r, 600 * (intentos + 1))); return supa(s, path, options, intentos + 1); }
+    const t = await res.text().catch(() => "");
+    throw new Error("supabase_" + res.status + (t ? ":" + t.slice(0, 200) : ""));
+  }
+  // "return=minimal" devuelve 200/201 con el cuerpo vacio (no 204): sin esto
+  // res.json() explota con "Unexpected end of JSON input".
+  const t = await res.text();
+  if (!t) return null;
+  try { return JSON.parse(t); } catch (e) { return null; }
+}
+// Misma forma que daba sheetRows(): encabezado fantasma en el indice 0 y
+// despues [coleccion, id, json-en-texto, modificado] por fila. Pagina de a
+// 1000 (el limite por request de PostgREST/Supabase) hasta traer todo: sin
+// esto, pasadas las primeras ~1000 filas el panel y el bot ven la base
+// cortada a la mitad sin ningun error que lo avise.
+async function sheetRows(s) {
+  const rows = [["coleccion", "id", "datos", "modificado"]];
+  const PAGINA = 1000;
+  let desde = 0;
+  while (true) {
+    const data = await supa(s, SUPA_TABLE + "?select=coleccion,id,datos,modificado&order=coleccion.asc,id.asc&limit=" + PAGINA + "&offset=" + desde, { method: "GET" });
+    (data || []).forEach((r) => rows.push([r.coleccion, r.id, JSON.stringify(r.datos), r.modificado]));
+    if (!data || data.length < PAGINA) break;
+    desde += PAGINA;
+  }
+  return rows;
+}
+// aplica una lista de ops {c,id,d} (d=null borra) y devuelve los datos agrupados por colección
+async function sheetApply(s, cols, ops, rows) {
+  const porClave = {};
   for (const op of ops) {
     if (!op || !cols.includes(op.c) || typeof op.id !== "string" || !op.id || op.id.length > 120) continue;
-    const key = op.c + "|" + op.id, row = index[key];
-    if (op.d === null) {
-      if (row) { updates.push({ range: SHEET + "!A" + row + ":D" + row, values: [["", "", "", ""]] }); delete index[key]; rows[row - 1] = []; }
-      continue;
-    }
-    const text = JSON.stringify(op.d);
-    if (text.length > 20000) continue;
-    const vals = [op.c, op.id, text, now];
-    if (row) { updates.push({ range: SHEET + "!A" + row + ":D" + row, values: [vals] }); rows[row - 1] = vals; }
-    else { appends.push(vals); rows.push(vals); index[key] = rows.length; }
+    porClave[op.c + "|" + op.id] = op; // si se repite en el mismo lote, la ultima gana
   }
-  if (updates.length) await google(s, SHEETS_API + s.sheetId + "/values:batchUpdate", { method: "POST", body: JSON.stringify({ valueInputOption: "RAW", data: updates }) });
-  if (appends.length) await google(s, SHEETS_API + s.sheetId + "/values/" + SHEET + "!A:D:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS", { method: "POST", body: JSON.stringify({ values: appends }) });
+  const subir = [], borrar = [];
+  Object.values(porClave).forEach((op) => {
+    if (op.d === null) borrar.push(op);
+    else subir.push({ coleccion: op.c, id: op.id, datos: op.d, modificado: new Date().toISOString() });
+  });
+  if (subir.length) await supa(s, SUPA_TABLE, { method: "POST", body: JSON.stringify(subir), headers: { Prefer: "resolution=merge-duplicates,return=minimal" } });
+  for (const op of borrar) {
+    await supa(s, SUPA_TABLE + "?coleccion=eq." + encodeURIComponent(op.c) + "&id=eq." + encodeURIComponent(op.id), { method: "DELETE", headers: { Prefer: "return=minimal" } });
+  }
+  const nuevas = await sheetRows(s);
   const data = {};
   cols.forEach((c) => (data[c] = []));
-  rows.forEach((r, i) => {
+  nuevas.forEach((r, i) => {
     if (i === 0 || !r[0] || !r[1] || !data[r[0]]) return;
     try { data[r[0]].push(JSON.parse(r[2])); } catch (e) {}
   });
-  return { data, rows };
+  return { data, rows: nuevas };
 }
 
 module.exports = { settings, google, sign, verify, samePassword, json, sheetRows, sheetApply };
