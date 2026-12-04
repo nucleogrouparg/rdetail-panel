@@ -49,7 +49,21 @@ async function accessToken(sa) {
 async function google(s, url, options, intentos) {
   intentos = intentos || 0;
   const token = await accessToken(s.sa);
-  const res = await fetch(url, { ...options, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" } });
+  let res;
+  try {
+    res = await fetch(url, { ...options, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" } });
+  } catch (e) {
+    // Un fetch que explota (timeout, conexion cortada) no pasa por el "if
+    // (!res.ok)" de abajo -nunca hubo respuesta-, asi que sin esto el
+    // reintento de 429/5xx no servia contra este tipo de bache (visto en
+    // produccion: siguio tirando sheet_unavailable con el reintento ya
+    // puesto).
+    if (intentos < 2) {
+      await new Promise((r) => setTimeout(r, 600 * (intentos + 1)));
+      return google(s, url, options, intentos + 1);
+    }
+    throw new Error("google_red_" + (e && e.message || e));
+  }
   if (!res.ok) {
     if ((res.status === 429 || res.status >= 500) && intentos < 2) {
       await new Promise((r) => setTimeout(r, 600 * (intentos + 1)));
