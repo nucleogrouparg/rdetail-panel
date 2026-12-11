@@ -2,7 +2,7 @@
 // Cada fila: colección | id | JSON del registro | última modificación
 const { settings, verify, json, sheetApply, sheetRows, google } = require("./_lib");
 
-const COLS = ["clients", "turnos", "ingresos", "gastos", "follow", "ig_conversations", "ig_messages", "ig_comments", "wa_conversations", "wa_messages", "wa_pendientes", "precios"];
+const COLS = ["clients", "turnos", "ingresos", "gastos", "follow", "ig_conversations", "ig_messages", "ig_comments", "wa_conversations", "wa_messages", "wa_pendientes", "precios", "wa_propuestas", "alertas_sistema", "turnos_nucleo_bridge", "movimientos_nucleo_bridge"];
 
 function recordFrom(rows, col, id) {
   for (let i = 1; i < rows.length; i++) {
