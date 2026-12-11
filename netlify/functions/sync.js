@@ -2,7 +2,14 @@
 // Cada fila: colección | id | JSON del registro | última modificación
 const { settings, verify, json, sheetApply, sheetRows, google } = require("./_lib");
 
-const COLS = ["clients", "turnos", "ingresos", "gastos", "follow", "ig_conversations", "ig_messages", "ig_comments", "wa_conversations", "wa_messages", "wa_pendientes", "precios"];
+// wa_propuestas, alertas_sistema, turnos_nucleo_bridge y movimientos_nucleo_bridge
+// las agrego el bot de RDETAIL (rdetail-bot) desde la migracion a
+// nucleo-os-detailing: sin estar en esta lista, sheetApply (ver _lib.js)
+// descarta en silencio cualquier op contra ellas -ni guarda ni las devuelve
+// en el proximo sync- asi que "corregir"/"cancelar"/"borrar" citando un
+// turno/ingreso/gasto de nucleo, y el macheo de pagos sin citar, nunca
+// encontraban nada (sin ningun error visible: sync.js siempre contesta 200).
+const COLS = ["clients", "turnos", "ingresos", "gastos", "follow", "ig_conversations", "ig_messages", "ig_comments", "wa_conversations", "wa_messages", "wa_pendientes", "precios", "wa_propuestas", "alertas_sistema", "turnos_nucleo_bridge", "movimientos_nucleo_bridge"];
 
 function recordFrom(rows, col, id) {
   for (let i = 1; i < rows.length; i++) {
